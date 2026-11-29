@@ -243,6 +243,7 @@ async fn get_embed_url(
     base: &str,
     episode_id: i64,
     mode: &str,
+    ep: &str,
 ) -> Result<Option<Value>, String> {
     let url = format!("{}/wp-json/hianime/v1/episode/servers/{}", base, episode_id);
     let res = with_headers(client.get(&url), &headers_for(base))
@@ -254,6 +255,21 @@ async fn get_embed_url(
         return Err(format!("HTTP {}", res.status()));
     }
     let body = res.text().await.map_err(|e| e.to_string())?;
+
+    // The payload announces which episode this server list belongs to. A
+    // mirror occasionally answers with a neighbouring episode; never label
+    // that as the one the user asked for.
+    if let Some(pos) = body.find("Episode ") {
+        let digits: String = body[pos + 8..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if let (Ok(actual), Ok(wanted)) = (digits.parse::<i64>(), ep.parse::<i64>()) {
+            if actual != wanted {
+                return Ok(None);
+            }
+        }
+    }
 
     let parsed = serde_json::from_str::<Value>(&body).ok();
     let payload = parsed.clone().unwrap_or(Value::Null);
@@ -357,6 +373,18 @@ async fn get_embed_url(
         // variant the server list already matched for this mode.
         let embed_url = srv.hash.as_deref().map(safe_atob).unwrap_or_default();
         if !embed_url.starts_with("http") {
+            continue;
+        }
+        // hashes carry an explicit /sub or /dub suffix. A server listed in
+        // the wrong audio block must never be returned for this mode.
+        let variant = embed_url
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or("");
+        if (mode == "dub" && variant.eq_ignore_ascii_case("sub"))
+            || (mode == "sub" && variant.eq_ignore_ascii_case("dub"))
+        {
             continue;
         }
         // The decoded hash is upstream-controlled — SSRF gate before fetching.
@@ -495,7 +523,7 @@ pub async fn get_aniwatch_embed(
             };
 
             let mut candidate_error: Option<String> = None;
-            let result = match get_embed_url(client, &base, episode_id, mode).await {
+            let result = match get_embed_url(client, &base, episode_id, mode, ep).await {
                 Ok(r) => r,
                 Err(e) => {
                     candidate_error = Some(trunc(&e, 80));

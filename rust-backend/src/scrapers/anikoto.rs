@@ -314,7 +314,7 @@ async fn resolve_episode(
 
     let mut last_error = "All servers failed".to_string();
     for (link_id, name) in jobs {
-        match try_server(client, host, &link_id, &name, title, label, verified).await {
+        match try_server(client, host, &link_id, &name, title, label, mode, verified).await {
             Ok(Some(src)) => return Ok(src),
             Ok(None) => {}
             Err(e) => last_error = e,
@@ -332,6 +332,7 @@ async fn try_server(
     name: &str,
     title: &str,
     label: &str,
+    mode: &str,
     verified: bool,
 ) -> Result<Option<AnikotoSource>, String> {
     let server_url = format!("{}/ajax/server?get={}", host, link_id);
@@ -350,6 +351,15 @@ async fn try_server(
         Some(u) if u.starts_with("http") => u,
         _ => return Ok(None),
     };
+    // Megaplay embeds encode the audio variant as a trailing /sub or /dub.
+    // Some upstream "dub" server lists still point at the Japanese file —
+    // reject that here instead of playing Japanese under a DUB selection.
+    let variant = embed_url.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    if (mode == "dub" && variant.eq_ignore_ascii_case("sub"))
+        || (mode == "sub" && variant.eq_ignore_ascii_case("dub"))
+    {
+        return Ok(None);
+    }
     // embedUrl is built from upstream-controlled data — SSRF gate before fetch.
     if !is_safe_url(&embed_url).await {
         return Ok(None);
