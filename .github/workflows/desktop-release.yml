@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (for example v0.2.3)"
+        description: "Release tag (for example v0.3.3)"
         required: true
         type: string
 
@@ -15,10 +15,57 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    name: Windows installer
-    runs-on: windows-latest
+  create-release:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - name: Resolve or create release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id 2>/dev/null || true)
+          if [ -n "$existing" ]; then
+            echo "id=$existing" >> "$GITHUB_OUTPUT"
+          else
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="$TAG" \
+              -f name="RiftWatch $TAG" \
+              -f body="Installers for Windows, macOS and Linux are attached below. Pick the one for your system." \
+              -f draft=true \
+              -f prerelease=false \
+              --jq .id)
+            echo "id=$id" >> "$GITHUB_OUTPUT"
+          fi
 
+  build:
+    name: Build ${{ matrix.name }}
+    needs: create-release
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows-latest
+            sidecar: riftwatch-backend-x86_64-pc-windows-msvc.exe
+            prefer_nsis: true
+          - name: macOS Intel
+            platform: macos-15-intel
+            sidecar: riftwatch-backend-x86_64-apple-darwin
+            prefer_nsis: false
+          - name: macOS Apple Silicon
+            platform: macos-15
+            sidecar: riftwatch-backend-aarch64-apple-darwin
+            prefer_nsis: false
+          - name: Linux x64
+            platform: ubuntu-24.04
+            sidecar: riftwatch-backend-x86_64-unknown-linux-gnu
+            prefer_nsis: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,36 +86,84 @@ jobs:
             rust-backend -> target
             src-tauri -> target
 
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            xdg-utils \
+            libssl-dev \
+            pkg-config \
+            build-essential
+
       - name: Install dependencies
         run: npm ci
 
       - name: Build Rust backend
         run: cargo build --release --manifest-path rust-backend/Cargo.toml
 
-      - name: Stage sidecar
+      - name: Stage sidecar (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path src-tauri/binaries -Force | Out-Null
           Copy-Item rust-backend/target/release/riftwatch-backend.exe `
-            src-tauri/binaries/riftwatch-backend-x86_64-pc-windows-msvc.exe
+            "src-tauri/binaries/${{ matrix.sidecar }}"
 
-      - name: Build and publish
+      - name: Stage sidecar (macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          cp rust-backend/target/release/riftwatch-backend "src-tauri/binaries/${{ matrix.sidecar }}"
+          chmod +x "src-tauri/binaries/${{ matrix.sidecar }}"
+
+      - name: Configure macOS signing (when secrets exist)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY_SECRET: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE_SECRET: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD_SECRET: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD_SECRET: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APPLE_SIGNING_IDENTITY_SECRET" ]; then
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_ID=$APPLE_ID_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID_SECRET" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build and upload installer
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: "RiftWatch ${{ inputs.tag || github.ref_name }}"
-          releaseBody: |
-            Download `-setup.exe` below, then launch RiftWatch.
-
-            The `.sig` file next to it is used by the built-in updater and is
-            generated automatically by the release workflow.
           releaseDraft: true
-          prerelease: false
-          generateReleaseNotes: true
-          args: --config src-tauri/tauri.updater.conf.json
-          updaterJsonPreferNsis: true
           retryAttempts: 2
+          updaterJsonPreferNsis: ${{ matrix.prefer_nsis }}
+          args: --config src-tauri/tauri.updater.conf.json
+
+  publish:
+    name: Publish release
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release edit "$TAG" --draft=false

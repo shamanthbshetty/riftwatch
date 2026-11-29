@@ -1,8 +1,17 @@
 # RiftWatch
 
-**RiftWatch is a free, open-source anime and movie streaming desktop app for Windows.** Stream anime series, anime movies, live-action films and TV shows in sub or dub, follow a weekly airing schedule, track what you watch and save episodes for offline viewing — with no account, subscription or ads.
+**RiftWatch is a free, open-source anime and movie streaming desktop app for Windows, macOS and Linux.** Stream anime series, anime movies, live-action films and TV shows in sub or dub, follow a weekly airing schedule, track what you watch and save episodes for offline viewing — with no account, subscription or ads.
 
-Website: [shamanthbshetty.github.io/riftwatch](https://shamanthbshetty.github.io/riftwatch/) · [Download the Windows installer](https://github.com/shamanthbshetty/riftwatch/releases/latest)
+Website: [shamanthbshetty.github.io/riftwatch](https://shamanthbshetty.github.io/riftwatch/) · [Download an installer](https://github.com/shamanthbshetty/riftwatch/releases/latest)
+
+| Platform | Installer |
+| --- | --- |
+| Windows x64 | `RiftWatch_*_x64-setup.exe` (NSIS) or `.msi` |
+| macOS Intel | `RiftWatch_*_x64.dmg` |
+| macOS Apple Silicon | `RiftWatch_*_aarch64.dmg` |
+| Linux x64 | `.AppImage` or `.deb` |
+
+macOS builds are unsigned unless Apple signing secrets are configured in the release environment. If Gatekeeper blocks the app, open it once with right-click → Open, or run `xattr -d com.apple.quarantine /Applications/RiftWatch.app`.
 
 Built with Next.js, React, TypeScript, Tauri v2 and a Rust/Axum backend. The frontend ships as a static export inside the desktop app — there is no web deployment of the player itself.
 
@@ -13,7 +22,7 @@ Built with Next.js, React, TypeScript, Tauri v2 and a Rust/Axum backend. The fro
 - **Sub, dub and offline** — switch tracks and providers, then save MP4 or HLS streams to watch without internet.
 - **Private by default** — watchlists, history and resume positions live in local storage; no account required.
 
-Great if you are looking for an open-source alternative to paid anime streaming apps, a lightweight Windows anime player, or a movie streaming app with offline downloads.
+Great if you are looking for an open-source alternative to paid anime streaming apps, a lightweight desktop anime player, or a movie streaming app with offline downloads.
 
 ## Screenshots
 
@@ -43,19 +52,23 @@ Great if you are looking for an open-source alternative to paid anime streaming 
   watchlists, history, notifications, resume positions, and theming.
 - Video player with subtitles, auto-skip for openings/endings, speed/quality controls,
   and keyboard shortcuts (space/K play, J/K/L seek, arrows, N/P episodes, F fullscreen,
-  number keys jump by 10%). Windows media keys are supported too.
+  number keys jump by 10%). Media keys are supported on Windows; macOS may not
+  let a third-party app bind them.
 - Settings → **What's New** shows the latest GitHub release notes; auto-updates are signed.
 - Rolling local backups (newest 5) plus manual Export/Import in Settings.
 - Remembers window size/position, with a **Reset window** button in Settings.
-- "Save offline" stores media under `%APPDATA%\com.riftwatch.app\downloads`: direct
-  MP4s as a single file, HLS streams as a local playlist plus its segments
+- "Save offline" stores media in a `downloads` folder inside the app config directory:
+  direct MP4s as a single file, HLS streams as a local playlist plus its segments
   (downloaded in Rust, no ffmpeg needed). Encrypted streams are not supported.
 
 ## Prerequisites
 
 - Node.js 22+ — [https://nodejs.org](https://nodejs.org)
 - A Rust toolchain (for the backend sidecar and the Tauri app)
-- Windows 10/11 with WebView2 (preinstalled)
+- Windows 10/11 with WebView2 (preinstalled), macOS 13+, or Linux with WebKit2GTK
+  and GTK3 available.
+
+On Windows with winget:
 
 ```powershell
 winget install OpenJS.NodeJS.LTS
@@ -104,9 +117,14 @@ add these GitHub Actions secrets for CI:
 - `TAURI_SIGNING_PRIVATE_KEY` — contents of `riftwatch.key`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — contents of `riftwatch.key.password`
 
+For notarized macOS builds also add `APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`.
+Without them the DMGs still build but are unsigned.
+
 The public key is committed in `src-tauri/tauri.conf.json`. Losing the private
 key means existing installs cannot verify future updates, so back it up.
 
-`tauri-action` uploads the NSIS installer, its `.sig` file and a generated
-`latest.json`. The release workflow creates a **draft** release. Publish it to
-make `releases/latest/download/latest.json` point at the new version.
+The release workflow builds a matrix of Windows x64, macOS Intel, macOS Apple
+Silicon and Linux x64, then uploads the installers, `.sig` files and a generated
+`latest.json` to a single **draft** release. Publish that draft so
+`releases/latest/download/latest.json` points at the new version.
