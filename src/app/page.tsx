@@ -11,6 +11,8 @@ import MostPopular from "@/components/MostPopular";
 import ContinueWatching from "@/components/ContinueWatching";
 import BecauseYouWatched from "@/components/BecauseYouWatched";
 import ScheduleSection from "@/components/ScheduleSection";
+import AiringRail from "@/components/AiringRail";
+import TopAnime from "@/components/TopAnime";
 import MoviesSection from "@/components/MoviesSection";
 import ContinueWatchingMovies from "@/components/ContinueWatchingMovies";
 import MovieCard from "@/components/MovieCard";
@@ -215,8 +217,11 @@ function HomeContent() {
         <BecauseYouWatched />
 
         <TrendingCarousel />
+        <AiringRail kind="recent" />
         <MostPopular />
         <TopRated />
+        <TopAnime />
+        <AiringRail kind="upcoming" />
         <ScheduleSection />
       </div>
     </div>

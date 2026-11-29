@@ -1,7 +1,19 @@
 # RiftWatch
 
-Watch anime, movies & TV shows. **Desktop-only** — the frontend ships as a
-static export inside a Tauri v2 app; there is no web deployment.
+**RiftWatch is a free, open-source anime and movie streaming desktop app for Windows.** Stream anime series, anime movies, live-action films and TV shows in sub or dub, follow a weekly airing schedule, track what you watch and save episodes for offline viewing — with no account, subscription or ads.
+
+Website: [shamanthbshetty.github.io/riftwatch](https://shamanthbshetty.github.io/riftwatch/) · [Download the Windows installer](https://github.com/shamanthbshetty/riftwatch/releases/latest)
+
+Built with Next.js, React, TypeScript, Tauri v2 and a Rust/Axum backend. The frontend ships as a static export inside the desktop app — there is no web deployment of the player itself.
+
+## Why RiftWatch?
+
+- **Anime discovery without clutter** — trending, popular and top-rated anime, advanced genre/season/year/type/status filters, an A–Z catalogue and a weekly airing schedule.
+- **Anime and movies in one place** — films and TV shows via TMDB, with trailers, seasons, episode lists and adjustable quality.
+- **Sub, dub and offline** — switch tracks and providers, then save MP4 or HLS streams to watch without internet.
+- **Private by default** — watchlists, history and resume positions live in local storage; no account required.
+
+Great if you are looking for an open-source alternative to paid anime streaming apps, a lightweight Windows anime player, or a movie streaming app with offline downloads.
 
 ## Screenshots
 

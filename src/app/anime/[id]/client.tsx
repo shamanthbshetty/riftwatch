@@ -31,6 +31,15 @@ interface ShowDetail {
   genres: string[];
   availableEpisodes: { sub: number; dub: number };
   availableEpisodesDetail: { sub: string[]; dub: string[] };
+  format?: string;
+  season?: string;
+  aired?: string;
+  duration?: string;
+  studios?: string[];
+  producers?: string[];
+  reviewCount?: number;
+  nativeName?: string;
+  romajiName?: string;
 }
 
 interface Schedule {
@@ -61,6 +70,7 @@ export default function AnimeDetailPage() {
   const router = useRouter();
   const pathname = usePathname();
   const [mode, setMode] = useState<"sub" | "dub">("sub");
+  const [titleLang, setTitleLang] = useState<"en" | "jp">("en");
   const [retryKey, setRetryKey] = useState(0);
   const watchlist = useWatchlistItems();
   const history = useAllHistory();
@@ -333,6 +343,10 @@ export default function AnimeDetailPage() {
   const dubCount = (show.availableEpisodesDetail?.dub ?? []).length;
 
   const firstEp = episodes[0] ?? 1;
+  const jpTitle = show.nativeName || show.romajiName || "";
+  const displayTitle = titleLang === "jp"
+    ? (jpTitle || show.englishName || show.name)
+    : (show.englishName || show.name);
 
   // Only honour the saved position when that episode still exists in its own
   // mode's list — a stale dub position shouldn't hijack a sub-only catalogue.
@@ -353,11 +367,30 @@ export default function AnimeDetailPage() {
             {show.thumbnail && <Image src={show.thumbnail} alt={show.name} fill className="object-cover" unoptimized />}
           </div>
           <div className="flex-1 space-y-4">
-            <h1 className="text-2xl md:text-3xl font-bold leading-tight">{show.englishName || show.name}</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{displayTitle}</h1>
+              {jpTitle && (
+                <div className="flex rounded-control border border-border bg-surface p-0.5 text-2xs font-semibold">
+                  <button
+                    onClick={() => setTitleLang("en")}
+                    className={`rounded px-2 py-0.5 transition-colors ${titleLang === "en" ? "bg-accent text-white" : "text-text-muted hover:text-foreground"}`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    onClick={() => setTitleLang("jp")}
+                    className={`rounded px-2 py-0.5 transition-colors ${titleLang === "jp" ? "bg-accent text-white" : "text-text-muted hover:text-foreground"}`}
+                  >
+                    JP
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {show.score > 0 && (
                 <span className="bg-badge-sub/20 text-badge-sub px-2 py-0.5 rounded text-xs font-semibold">
                   MAL {show.score}
+                  {show.reviewCount ? ` · ${show.reviewCount.toLocaleString()} reviews` : ""}
                 </span>
               )}
               {/not yet released/i.test(show.status) ? (
@@ -385,6 +418,20 @@ export default function AnimeDetailPage() {
                 </span>
               )}
             </div>
+            {(show.format || show.season || show.aired || show.duration || show.studios?.length || show.producers?.length) && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
+                {show.format && <span>Type: <span className="text-foreground">{show.format.replace(/_/g, " ")}</span></span>}
+                {show.season && <span>Premiered: <span className="text-foreground">{show.season}</span></span>}
+                {show.aired && <span>Aired: <span className="text-foreground">{show.aired}</span></span>}
+                {show.duration && <span>Duration: <span className="text-foreground">{show.duration}</span></span>}
+                {show.studios && show.studios.length > 0 && (
+                  <span>Studios: <span className="text-foreground">{show.studios.join(", ")}</span></span>
+                )}
+                {show.producers && show.producers.length > 0 && (
+                  <span>Producers: <span className="text-foreground">{show.producers.join(", ")}</span></span>
+                )}
+              </div>
+            )}
             {show.genres?.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {show.genres.map((g) => (

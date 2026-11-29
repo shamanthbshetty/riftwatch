@@ -1050,6 +1050,156 @@ pub async fn get_ani_top_rated(client: &reqwest::Client) -> Result<Vec<Value>, S
     }
 }
 
+// ── Browse / filter (feeds /api/browse) ──
+
+const BROWSE_SEASONS: &[&str] = &["WINTER", "SPRING", "SUMMER", "FALL"];
+const BROWSE_FORMATS: &[&str] = &[
+    "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
+];
+const BROWSE_STATUSES: &[&str] = &["FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS"];
+const BROWSE_SOURCES: &[&str] = &[
+    "ORIGINAL", "MANGA", "LIGHT_NOVEL", "VISUAL_NOVEL", "VIDEO_GAME", "OTHER", "NOVEL",
+    "DOUJINSHI", "ANIME", "WEB_NOVEL", "LIVE_ACTION", "GAME", "COMIC", "MULTIMEDIA_PROJECT",
+    "PICTURE_BOOK",
+];
+const BROWSE_SORTS: &[&str] = &[
+    "TRENDING_DESC", "POPULARITY_DESC", "SCORE_DESC", "START_DATE_DESC", "TITLE_ROMAJI",
+    "EPISODES_DESC", "FAVOURITES_DESC",
+];
+
+fn enum_value(raw: &str, allowed: &[&str]) -> Option<String> {
+    let v = raw.trim().to_uppercase().replace([' ', '-'], "_");
+    allowed.iter().find(|a| **a == v).map(|a| a.to_string())
+}
+
+fn enum_from(v: &Value, allowed: &[&str]) -> Option<String> {
+    v.as_str().and_then(|s| enum_value(s, allowed))
+}
+
+fn enum_list(v: &Value, allowed: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(arr) = v.as_array() {
+        for x in arr {
+            if let Some(val) = x.as_str().and_then(|s| enum_value(s, allowed)) {
+                if !out.contains(&val) {
+                    out.push(val);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn browse_strings(v: &Value, max: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(arr) = v.as_array() {
+        for x in arr {
+            if let Some(s) = x.as_str().filter(|s| !s.trim().is_empty()) {
+                if !out.contains(&s.to_string()) && out.len() < max {
+                    out.push(s.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn browse_int(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+}
+
+/// Filtered AniList catalogue. Enum names are validated against AniList's
+/// schema before being interpolated into the query — an unknown value would
+/// otherwise fail GraphQL validation and blank the whole browse page.
+pub async fn browse_anime(
+    client: &reqwest::Client,
+    filters: &Value,
+    page: i64,
+) -> Result<(Vec<Value>, bool), String> {
+    let mut var_defs: Vec<String> = vec!["$page: Int!".into(), "$perPage: Int!".into()];
+    let mut args: Vec<String> = Vec::new();
+    let mut vars = Map::new();
+    vars.insert("page".into(), json!(page));
+    vars.insert("perPage".into(), json!(20));
+
+    let genres = browse_strings(&filters["genres"], 50);
+    if !genres.is_empty() {
+        var_defs.push("$genre_in: [String]".into());
+        args.push("genre_in: $genre_in".into());
+        vars.insert("genre_in".into(), json!(genres));
+    }
+    if let Some(v) = enum_from(&filters["season"], BROWSE_SEASONS) {
+        args.push(format!("season: {}", v));
+    }
+    if let Some(v) = browse_int(&filters["seasonYear"]) {
+        var_defs.push("$seasonYear: Int".into());
+        args.push("seasonYear: $seasonYear".into());
+        vars.insert("seasonYear".into(), json!(v));
+    }
+    let formats = enum_list(&filters["formats"], BROWSE_FORMATS);
+    if !formats.is_empty() {
+        args.push(format!("format_in: [{}]", formats.join(", ")));
+    }
+    if let Some(v) = enum_from(&filters["status"], BROWSE_STATUSES) {
+        args.push(format!("status: {}", v));
+    }
+    let sources = enum_list(&filters["sources"], BROWSE_SOURCES);
+    if !sources.is_empty() {
+        args.push(format!("source_in: [{}]", sources.join(", ")));
+    }
+    if let Some(v) = browse_int(&filters["scoreMin"]) {
+        var_defs.push("$scoreMin: Int".into());
+        args.push("averageScore_greater: $scoreMin".into());
+        vars.insert("scoreMin".into(), json!(v));
+    }
+    if let Some(v) = browse_int(&filters["episodesMin"]) {
+        var_defs.push("$episodesMin: Int".into());
+        args.push("episodes_greater: $episodesMin".into());
+        vars.insert("episodesMin".into(), json!(v));
+    }
+    if let Some(v) = browse_int(&filters["episodesMax"]) {
+        var_defs.push("$episodesMax: Int".into());
+        args.push("episodes_lesser: $episodesMax".into());
+        vars.insert("episodesMax".into(), json!(v));
+    }
+    let sort = enum_from(&filters["sort"], BROWSE_SORTS).unwrap_or_else(|| "POPULARITY_DESC".into());
+    args.push(format!("sort: [{}]", sort));
+
+    let query = format!(
+        "query Browse({}) {{ Page(page: $page, perPage: $perPage) {{ pageInfo {{ hasNextPage }} media(type: ANIME, isAdult: false, {}) {{ id idMal title {{ romaji english }} coverImage {{ large }} averageScore status genres format episodes seasonYear startDate {{ year month }} duration }} }} }}",
+        var_defs.join(", "),
+        args.join(", ")
+    );
+
+    let j = anilist_post(client, &query, &Value::Object(vars), Duration::from_secs(10)).await?;
+    let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+    let items = media
+        .iter()
+        .map(|m| {
+            let mut row = map_ani_media(m);
+            if let Some(o) = row.as_object_mut() {
+                o.insert("status".into(), m["status"].clone());
+                o.insert("genres".into(), m["genres"].clone());
+                o.insert("format".into(), m["format"].clone());
+                o.insert("episodes".into(), m["episodes"].clone());
+                o.insert("seasonYear".into(), m["seasonYear"].clone());
+                o.insert("duration".into(), m["duration"].clone());
+                o.insert("year".into(), json!(m["startDate"]["year"].as_i64().unwrap_or(0)));
+            }
+            row
+        })
+        .collect();
+    let has_more = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+    Ok((items, has_more))
+}
+
+/// Top anime for a time-window-ish view. `TRENDING_DESC` is effectively the
+/// last 48h, `POPULARITY_DESC` the current week, `SCORE_DESC` the all-time
+/// best — the closest AniList offers to AniKoto's Day/Week/Month lists.
+pub async fn top_by_sort(client: &reqwest::Client, sort: &str) -> Result<Vec<Value>, String> {
+    ani_trending_popular(client, sort).await
+}
+
 // ── Hidden gems: highly rated but not widely watched (feeds /api/random) ──
 
 const HIDDEN_GEMS_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false, averageScore_greater: 75, popularity_lesser: 60000) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";
@@ -1185,7 +1335,7 @@ pub async fn get_ani_spotlight(client: &reqwest::Client) -> Result<Vec<Value>, S
 
 // ── Weekly airing window (feeds /api/schedule) ──
 
-const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt media { idMal title { romaji english } coverImage { large } averageScore genres } } } }";
+const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { idMal title { romaji english } coverImage { large } averageScore genres } } } }";
 
 pub async fn fetch_airing_schedules(
     client: &reqwest::Client,

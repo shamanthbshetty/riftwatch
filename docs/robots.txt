@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shamanthbshetty.github.io/riftwatch/sitemap.xml

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RiftWatch — Free Anime &amp; Movie Streaming Desktop App for Windows</title>
+  <meta name="description" content="RiftWatch is a free, open-source anime and movie streaming desktop app for Windows. Watch anime, films and TV shows with subtitles or dub, offline downloads, watchlists and no ads." />
+  <meta name="keywords" content="RiftWatch, anime streaming app, movie streaming app, anime desktop app, watch anime offline, open source anime player, anime downloader, movie downloader, HLS player, Windows anime app, anime watchlist" />
+  <meta name="author" content="Shamanth B Shetty" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <link rel="canonical" href="https://shamanthbshetty.github.io/riftwatch/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="RiftWatch" />
+  <meta property="og:title" content="RiftWatch — Anime &amp; Movie Streaming Desktop App" />
+  <meta property="og:description" content="A free, open-source Windows app to stream anime, movies and TV shows. Sub or dub, offline downloads, watchlists, no ads." />
+  <meta property="og:url" content="https://shamanthbshetty.github.io/riftwatch/" />
+  <meta property="og:image" content="https://shamanthbshetty.github.io/riftwatch/screenshots/home-anime.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="RiftWatch — Anime &amp; Movie Streaming Desktop App" />
+  <meta name="twitter:description" content="Stream anime, movies and TV shows on Windows. Free and open source." />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "RiftWatch",
+        "applicationCategory": "EntertainmentApplication",
+        "operatingSystem": "Windows 10, Windows 11",
+        "description": "Free open-source desktop app for streaming anime, movies and TV shows with subtitles or dubbing, watchlists, notifications and offline downloads.",
+        "url": "https://shamanthbshetty.github.io/riftwatch/",
+        "downloadUrl": "https://github.com/shamanthbshetty/riftwatch/releases",
+        "softwareVersion": "0.3.3",
+        "author": { "@type": "Person", "name": "Shamanth B Shetty", "url": "https://github.com/shamanthbshetty" },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": "Anime streaming, movie streaming, TV shows, sub and dub, offline downloads, watchlist, watch history, airing schedule, episode notifications, keyboard shortcuts"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is RiftWatch free?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. RiftWatch is free and open source under the MIT license. There is no account, subscription or ads." }
+          },
+          {
+            "@type": "Question",
+            "name": "What can I watch on RiftWatch?",
+            "acceptedAnswer": { "@type": "Answer", "text": "RiftWatch finds and streams anime series, anime movies, live-action movies and TV shows from public sources. It includes a weekly airing schedule and episode notifications." }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I download episodes to watch offline?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. RiftWatch saves direct MP4 files or HLS streams locally so you can watch anime and movies without an internet connection." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root { --bg:#0a0a0f; --fg:#e8e8ec; --muted:#c8c8d2; --accent:#e11d48; --card:#111115; --border:#25252a; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    .wrap { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+    header { display:flex; flex-wrap:wrap; align-items:center; gap:16px; justify-content:space-between; }
+    .brand { font-size:22px; font-weight:800; letter-spacing:-.02em; }
+    nav a { color:var(--muted); margin-left:18px; text-decoration:none; font-size:14px; }
+    nav a:hover { color:var(--fg); }
+    h1 { font-size:clamp(32px,6vw,52px); line-height:1.1; letter-spacing:-.03em; margin:56px 0 16px; }
+    h2 { margin-top:48px; font-size:24px; }
+    p { color:var(--muted); max-width:70ch; }
+    .accent { color:var(--accent); }
+    .btn { display:inline-block; background:var(--accent); color:#fff; padding:12px 20px; border-radius:10px; text-decoration:none; font-weight:700; margin:8px 10px 8px 0; }
+    .btn.secondary { background:var(--card); border:1px solid var(--border); color:var(--fg); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-top:24px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; }
+    .card h3 { margin:0 0 6px; font-size:16px; }
+    .card p { font-size:14px; }
+    img { width:100%; border-radius:14px; border:1px solid var(--border); margin-top:24px; }
+    details { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin-top:10px; }
+    summary { cursor:pointer; font-weight:600; }
+    footer { color:var(--muted); font-size:13px; margin-top:64px; border-top:1px solid var(--border); padding-top:20px; }
+    code { background:var(--card); padding:2px 6px; border-radius:5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">Rift<span class="accent">Watch</span></div>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="https://github.com/shamanthbshetty/riftwatch">Source</a>
+        <a href="https://github.com/shamanthbshetty/riftwatch/releases">Downloads</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Watch anime, movies &amp; TV shows — in one free desktop app.</h1>
+      <p><strong>RiftWatch</strong> is an open-source anime and movie streaming app for Windows. Browse anime by genre, season and studio, follow the weekly airing schedule, stream episodes in sub or dub, and save them for offline viewing. No account, no subscription, no ads.</p>
+      <a class="btn" href="https://github.com/shamanthbshetty/riftwatch/releases">Download for Windows</a>
+      <a class="btn secondary" href="https://github.com/shamanthbshetty/riftwatch">View on GitHub</a>
+
+      <img src="screenshots/home-anime.png" alt="RiftWatch home screen showing anime discovery rails and a weekly airing schedule" />
+
+      <section id="features">
+        <h2>Why RiftWatch?</h2>
+        <div class="grid">
+          <div class="card"><h3>Anime discovery</h3><p>Trending, popular and top-rated anime, advanced filters for genre, season, year, type and score, plus an A–Z catalogue and a weekly airing schedule.</p></div>
+          <div class="card"><h3>Movies &amp; TV</h3><p>Discover films and series with trailers, seasons, episode lists and multiple quality levels in the same app.</p></div>
+          <div class="card"><h3>Sub, dub &amp; downloads</h3><p>Switch between subtitled and dubbed streams, choose your provider, and save MP4 or HLS media for offline watching.</p></div>
+          <div class="card"><h3>Tracks what you watch</h3><p>Watchlists, resume positions, watched history, episode notifications and local backups — all stored privately on your machine.</p></div>
+        </div>
+      </section>
+
+      <h2>Frequently asked questions</h2>
+      <details><summary>Is RiftWatch really free?</summary><p>Yes. It is MIT-licensed, with no account, subscription or ads.</p></details>
+      <details><summary>Which platforms are supported?</summary><p>Windows 10 and 11 via a Tauri v2 installer. macOS and Linux builds can be compiled from source.</p></details>
+      <details><summary>Does RiftWatch host any videos?</summary><p>No. It finds publicly available streams and plays them in a local player; it stores no media on its own servers.</p></details>
+
+      <h2>Get started</h2>
+      <p>Download the signed installer from GitHub Releases, or clone <code>shamanthbshetty/riftwatch</code> and run <code>npm run dev</code> with Node.js 22+ and a Rust toolchain.</p>
+    </main>
+
+    <footer>
+      <p>Built by <a href="https://github.com/shamanthbshetty">Shamanth B Shetty</a> · Open source on <a href="https://github.com/shamanthbshetty/riftwatch">GitHub</a> · <a href="https://github.com/shamanthbshetty/riftwatch/releases">Releases</a></p>
+    </footer>
+  </div>
+</body>
+</html>

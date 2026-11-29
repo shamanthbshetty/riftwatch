@@ -121,6 +121,16 @@ export default function BrowsePage() {
           <span className="text-text-muted font-normal">({count ?? "…"})</span>
         </h1>
         {meta.note && <span className="text-xs text-text-secondary">{meta.note}</span>}
+        {meta.kind === "anime" && (
+          <div className="ml-auto flex items-center gap-3">
+            <Link href="/browse/az" className="text-xs font-medium text-accent hover:underline">
+              A–Z list
+            </Link>
+            <Link href="/browse/filter" className="text-xs font-medium text-accent hover:underline">
+              Advanced filters →
+            </Link>
+          </div>
+        )}
         {meta.kind === "movie" && (
           <button
             onClick={shuffleList}

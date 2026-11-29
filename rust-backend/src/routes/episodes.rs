@@ -28,6 +28,18 @@ struct ShowDetail {
     available_episodes: Avail,
     #[serde(rename = "availableEpisodesDetail")]
     available_episodes_detail: AvailDetail,
+    format: String,
+    season: String,
+    aired: String,
+    duration: String,
+    studios: Vec<String>,
+    producers: Vec<String>,
+    #[serde(rename = "reviewCount")]
+    review_count: i64,
+    #[serde(rename = "nativeName", skip_serializing_if = "Option::is_none")]
+    native_name: Option<String>,
+    #[serde(rename = "romajiName", skip_serializing_if = "Option::is_none")]
+    romaji_name: Option<String>,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -180,6 +192,7 @@ fn show_from_allanime(s: &Value, fallback_id: &str) -> ShowDetail {
             Avail { sub: d.sub.len() as i64, dub: d.dub.len() as i64 }
         },
         available_episodes_detail: avail_detail(s),
+        ..Default::default()
     }
 }
 
@@ -222,13 +235,14 @@ async fn avail_by_allanime_name(client: &reqwest::Client, name: &str) -> Option<
 async fn resolve_anilist_by_id(
     client: &reqwest::Client,
     anilist_id: &str,
+    fields: &[&str],
 ) -> Result<Option<ShowDetail>, String> {
-    let id_num = match anilist_id.parse::<i64>() {
+    let id_num = match anilist_id.trim_start_matches("mal-").parse::<i64>() {
         Ok(n) => n,
         Err(_) => return Ok(None),
     };
     let mut upstream_err: Option<String> = None;
-    for field in ["id", "idMal"] {
+    for field in fields {
         let query = format!(r#"query($id: Int!) {{ Media({}: $id, type: ANIME) {{ title {{ english romaji }} idMal description coverImage {{ large }} status genres episodes }} }}"#, field);
         let j = match anilist_post(client, &query, &json!({ "id": id_num }), Duration::from_secs(8)).await {
             Ok(j) => j,
@@ -261,7 +275,7 @@ async fn resolve_anilist_by_id(
         };
         // Canonical (AllAnime) id, so a watchlist entry written from any id
         // namespace resolves on every route.
-        let mut show_id = anilist_id.to_string();
+        let mut show_id = anilist_id.to_string(); // keeps the `mal-` namespace when present
         if let Some(aa) = avail_by_allanime_name(client, &name).await {
             show_id = aa.id;
             detail = aa.detail;
@@ -279,6 +293,7 @@ async fn resolve_anilist_by_id(
             tags: vec![],
             available_episodes: Avail { sub: detail.sub.len() as i64, dub: detail.dub.len() as i64 },
             available_episodes_detail: detail,
+            ..Default::default()
         }));
     }
     match upstream_err {
@@ -325,17 +340,25 @@ async fn resolve_title_fallback(client: &reqwest::Client, title: &str) -> Result
         tags: vec![],
         available_episodes: Avail { sub: detail.sub.len() as i64, dub: detail.dub.len() as i64 },
         available_episodes_detail: detail,
+        ..Default::default()
     }))
 }
 
-/// Some AllAnime show nodes exist but carry `availableEpisodesDetail: null`
-/// (Fool Night is one). The direct-id path accepts that node verbatim, so the
-/// detail page showed "No episodes yet" even though AniList knows the run
-/// length. Derive 1..N from AniList, exactly like the AniList resolution paths.
-async fn fill_episodes_from_anilist(client: &reqwest::Client, show: &mut ShowDetail) {
-    if !show.available_episodes_detail.sub.is_empty() || !show.available_episodes_detail.dub.is_empty() {
-        return;
-    }
+fn json_names(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x["name"].as_str().filter(|s| !s.is_empty()).map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Fill the metadata an AllAnime node never carries (studios, season, aired
+/// date, duration, review count) and, when the provider has no episode ids
+/// at all, derive 1..N from AniList's episode count. This is what makes shows
+/// like Fool Night show a full episode grid and a complete detail header.
+async fn enrich_show_from_upstream(client: &reqwest::Client, show: &mut ShowDetail) {
     let (field, value) = if let Ok(n) = show.mal_id.parse::<i64>() {
         ("idMal", n)
     } else if let Ok(n) = show.id.parse::<i64>() {
@@ -343,36 +366,109 @@ async fn fill_episodes_from_anilist(client: &reqwest::Client, show: &mut ShowDet
     } else {
         ("", 0)
     };
+
+    let meta_fields = "title { romaji english native } idMal description status genres averageScore format season seasonYear startDate { year month day } duration episodes studios(isMain: true) { nodes { name } } nextAiringEpisode { episode }";
     let (query, vars) = if field.is_empty() {
         (
-            "query($search: String) { Page(perPage: 1) { media(search: $search, type: ANIME) { episodes nextAiringEpisode { episode } } } }".to_string(),
+            format!("query($search: String) {{ Page(perPage: 1) {{ media(search: $search, type: ANIME) {{ {} }} }} }}", meta_fields),
             json!({ "search": show.name }),
         )
     } else {
         (
-            format!(r#"query($id: Int!) {{ Media({}: $id, type: ANIME) {{ episodes nextAiringEpisode {{ episode }} }} }}"#, field),
+            format!("query($id: Int!) {{ Media({}: $id, type: ANIME) {{ {} }} }}", field, meta_fields),
             json!({ "id": value }),
         )
     };
-    let count = match anilist_post(client, &query, &vars, Duration::from_secs(8)).await {
-        Ok(j) => {
-            let m = if field.is_empty() { &j["data"]["Page"]["media"][0] } else { &j["data"]["Media"] };
-            let mut n = m["episodes"].as_i64().unwrap_or(0);
-            // `episodes` is null for airing shows; the next airing episode
-            // number still tells us how many have already released.
-            if n <= 0 {
-                n = m["nextAiringEpisode"]["episode"].as_i64().unwrap_or(1) - 1;
+
+    if let Ok(j) = anilist_post(client, &query, &vars, Duration::from_secs(8)).await {
+        let m = if field.is_empty() { &j["data"]["Page"]["media"][0] } else { &j["data"]["Media"] };
+        if !m.is_null() {
+            if show.name.is_empty() {
+                show.name = m["title"]["english"].as_str()
+                    .or_else(|| m["title"]["romaji"].as_str())
+                    .unwrap_or("").to_string();
             }
-            n.max(0)
+            if show.english_name.is_none() {
+                show.english_name = m["title"]["english"].as_str().map(String::from);
+            }
+            if show.description.is_empty() {
+                show.description = strip_html(m["description"].as_str().unwrap_or(""));
+            }
+            if show.genres.is_empty() {
+                show.genres = str_vec(&m["genres"]);
+            }
+            if show.score <= 0.0 {
+                show.score = m["averageScore"].as_f64().unwrap_or(0.0) / 10.0;
+            }
+            show.native_name = m["title"]["native"].as_str().map(String::from);
+            show.romaji_name = m["title"]["romaji"].as_str().map(String::from);
+            show.format = m["format"].as_str().unwrap_or("").to_string();
+            let season = m["season"].as_str().unwrap_or("");
+            let year = m["seasonYear"].as_i64().unwrap_or_else(|| m["startDate"]["year"].as_i64().unwrap_or(0));
+            if !season.is_empty() && year > 0 {
+                let mut chars = season.chars();
+                show.season = format!(
+                    "{}{} {}",
+                    chars.next().map(|c| c.to_ascii_uppercase()).unwrap_or(' '),
+                    chars.as_str().to_ascii_lowercase(),
+                    year
+                );
+            }
+            let y = m["startDate"]["year"].as_i64().unwrap_or(0);
+            let mo = m["startDate"]["month"].as_i64().unwrap_or(0);
+            let d = m["startDate"]["day"].as_i64().unwrap_or(0);
+            if y > 0 {
+                show.aired = format!("{}-{:02}-{:02}", y, mo, d);
+            }
+            if show.duration.is_empty() {
+                show.duration = m["duration"].as_i64().map(|v| format!("{} min", v)).unwrap_or_default();
+            }
+            if show.studios.is_empty() {
+                show.studios = json_names(&m["studios"]["nodes"]);
+            }
+
+            let empty = show.available_episodes_detail.sub.is_empty()
+                && show.available_episodes_detail.dub.is_empty();
+            if empty {
+                let mut count = m["episodes"].as_i64().unwrap_or(0);
+                if count <= 0 {
+                    count = m["nextAiringEpisode"]["episode"].as_i64().unwrap_or(1) - 1;
+                }
+                if count > 0 {
+                    let ids: Vec<String> = (1..=count).map(|i| i.to_string()).collect();
+                    show.available_episodes = Avail { sub: ids.len() as i64, dub: ids.len() as i64 };
+                    show.available_episodes_detail = AvailDetail { sub: ids.clone(), dub: ids };
+                }
+            }
         }
-        Err(_) => 0,
-    };
-    if count <= 0 {
-        return;
     }
-    let ids: Vec<String> = (1..=count).map(|i| i.to_string()).collect();
-    show.available_episodes = Avail { sub: ids.len() as i64, dub: ids.len() as i64 };
-    show.available_episodes_detail = AvailDetail { sub: ids.clone(), dub: ids };
+
+    // Jikan carries MAL's review count and producer list, which AniList lacks.
+    if let Ok(mal) = show.mal_id.parse::<i64>() {
+        if mal > 0 {
+            let url = format!("https://api.jikan.moe/v4/anime/{}", mal);
+            if let Ok(res) = client.get(&url)
+                .header("Accept", "application/json")
+                .timeout(Duration::from_secs(4))
+                .send().await
+            {
+                if res.status().is_success() {
+                    if let Ok(j) = res.json::<Value>().await {
+                        let d = &j["data"];
+                        show.review_count = d["scored_by"].as_i64().unwrap_or(0);
+                        if show.studios.is_empty() { show.studios = json_names(&d["studios"]); }
+                        if show.producers.is_empty() { show.producers = json_names(&d["producers"]); }
+                        if show.aired.is_empty() {
+                            show.aired = d["aired"]["string"].as_str().unwrap_or("").to_string();
+                        }
+                        if show.duration.is_empty() {
+                            show.duration = d["duration"].as_str().unwrap_or("").to_string();
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl IntoResponse {
@@ -435,9 +531,12 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
         }
     }
 
-    // 3. Numeric (AniList) id
-    if show.is_none() && id.chars().all(|c| c.is_ascii_digit()) {
-        match resolve_anilist_by_id(&state.http, &id).await {
+    // 3. Numeric (AniList / MAL) id. `mal-` ids must only be looked up as
+    // idMal — trying `Media(id:)` first can resolve an unrelated show.
+    let mal_prefixed = id.strip_prefix("mal-").filter(|v| v.chars().all(|c| c.is_ascii_digit()));
+    if show.is_none() && (id.chars().all(|c| c.is_ascii_digit()) || mal_prefixed.is_some()) {
+        let fields: &[&str] = if mal_prefixed.is_some() { &["idMal"] } else { &["id", "idMal"] };
+        match resolve_anilist_by_id(&state.http, &id, fields).await {
             Ok(Some(s)) => show = Some(s),
             // AniList answered and the id doesn't exist — that's a real 404,
             // even if AllAnime was down for the hash lookup above.
@@ -478,7 +577,7 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
     }
 
     if let Some(s) = &mut show {
-        fill_episodes_from_anilist(&state.http, s).await;
+        enrich_show_from_upstream(&state.http, s).await;
     }
 
     match show {

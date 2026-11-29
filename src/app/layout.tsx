@@ -11,9 +11,38 @@ export const viewport: Viewport = {
   themeColor: "#0a0a0f",
 };
 
+const SITE_URL = "https://shamanthbshetty.github.io/riftwatch/";
+
 export const metadata: Metadata = {
-  title: "RiftWatch - Watch Anime",
-  description: "Search, watch & manage anime",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "RiftWatch — Free Anime & Movie Streaming Desktop App",
+    template: "%s | RiftWatch",
+  },
+  description:
+    "RiftWatch is a free, open-source anime and movie streaming desktop app for Windows. Stream sub or dub, track watchlists and download for offline viewing.",
+  keywords: [
+    "RiftWatch", "anime streaming app", "movie streaming app", "anime desktop app",
+    "watch anime offline", "anime downloader", "movie downloader", "open source anime player",
+    "HLS player", "Windows anime app", "anime watchlist",
+  ],
+  applicationName: "RiftWatch",
+  authors: [{ name: "Shamanth B Shetty", url: "https://github.com/shamanthbshetty" }],
+  openGraph: {
+    type: "website",
+    siteName: "RiftWatch",
+    title: "RiftWatch — Anime & Movie Streaming Desktop App",
+    description: "Free, open-source Windows app to stream anime, movies and TV shows, sub or dub, with offline downloads.",
+    url: SITE_URL,
+    images: [`${SITE_URL}screenshots/home-anime.png`],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RiftWatch — Anime & Movie Streaming Desktop App",
+    description: "Free, open-source anime and movie streaming app for Windows.",
+  },
+  robots: { index: true, follow: true },
+  alternates: { canonical: SITE_URL },
   // No `icons` entry: src/app/icon.svg is picked up by the file convention.
 };
 

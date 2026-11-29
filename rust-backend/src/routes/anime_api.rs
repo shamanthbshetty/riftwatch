@@ -365,6 +365,35 @@ fn sort_entries(entries: &mut [Value]) {
     });
 }
 
+/// Shared by the weekly schedule and the recent/upcoming rails. Serves the
+/// last good week when AniList fails so a brief 429 never blanks the rails.
+async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
+    let cached: Option<(Duration, Vec<Value>)> = {
+        let guard = SCHEDULE_CACHE.lock().unwrap();
+        guard.as_ref().map(|(ts, v)| (ts.elapsed(), v.clone()))
+    };
+    match cached {
+        Some((age, s)) if age < SCHEDULE_TTL => Ok(s),
+        Some((age, s)) => {
+            let now = Utc::now().timestamp();
+            match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400).await {
+                Ok(fresh) => {
+                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+                    Ok(fresh)
+                }
+                Err(_) if age < SCHEDULE_MAX_STALE => Ok(s),
+                Err(e) => Err(e),
+            }
+        }
+        None => {
+            let now = Utc::now().timestamp();
+            let fresh = anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400).await?;
+            *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+            Ok(fresh)
+        }
+    }
+}
+
 pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
     // Number("abc") is NaN → page 1 for anything malformed.
     let page = q
@@ -377,43 +406,9 @@ pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) ->
         .map(|v| v.floor() as u64)
         .unwrap_or(1);
 
-    let cached: Option<(Duration, Vec<Value>)> = {
-        let guard = SCHEDULE_CACHE.lock().unwrap();
-        guard
-            .as_ref()
-            .map(|(ts, v)| (ts.elapsed(), v.clone()))
-    };
-
-    let schedules = match cached {
-        Some((age, s)) if age < SCHEDULE_TTL => s,
-        // Refresh an expired cache, but keep the old full week on failure.
-        // The Kitsu "current" list has only a handful of nextRelease values,
-        // so swapping in its 3 entries made days look empty.
-        Some((age, s)) => {
-            let now = Utc::now().timestamp();
-            match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400)
-                .await
-            {
-                Ok(fresh) => {
-                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
-                    fresh
-                }
-                Err(_) if age < SCHEDULE_MAX_STALE => s,
-                Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
-            }
-        }
-        None => {
-            let now = Utc::now().timestamp();
-            match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400)
-                .await
-            {
-                Ok(fresh) => {
-                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
-                    fresh
-                }
-                Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
-            }
-        }
+    let schedules = match airing_schedules(&state).await {
+        Ok(s) => s,
+        Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
     };
 
     if schedules.is_empty() {
@@ -473,6 +468,240 @@ pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) ->
         );
     }
     Json(Value::Object(result)).into_response()
+}
+
+// ── /api/top ── (Day / Week / Month top anime)
+
+#[derive(Deserialize)]
+pub struct TopQ {
+    pub range: Option<String>,
+}
+
+pub async fn top(State(state): State<AppState>, Query(q): Query<TopQ>) -> impl IntoResponse {
+    let range = q.range.as_deref().unwrap_or("week");
+    let sort = match range {
+        "day" => "TRENDING_DESC",
+        "month" => "SCORE_DESC",
+        _ => "POPULARITY_DESC",
+    };
+    match anilist::top_by_sort(&state.http, sort).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err_502(&e),
+    }
+}
+
+// ── /api/az ── (alphabetical catalogue; AniList prefix search + local filter)
+
+#[derive(Deserialize)]
+pub struct AzQ {
+    pub letter: Option<String>,
+    pub page: Option<String>,
+}
+
+pub async fn az_list(State(state): State<AppState>, Query(q): Query<AzQ>) -> impl IntoResponse {
+    let raw = q.letter.unwrap_or_else(|| "A".into());
+    let letter = match raw.as_str() {
+        "other" => "#".to_string(),
+        "0-9" => "0".to_string(),
+        s if s.len() == 1 && s.chars().all(|c| c.is_ascii_alphabetic()) => s.to_ascii_uppercase(),
+        _ => "A".to_string(),
+    };
+    let page = q
+        .page
+        .as_deref()
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 100);
+
+    // Jikan's letter filter is unreachable from some networks; AniList's
+    // full-text search plus a local starts-with check gives the same list.
+    let search = if letter.len() == 1 && letter.chars().all(|c| c.is_ascii_alphabetic()) {
+        letter.clone()
+    } else {
+        String::new()
+    };
+    let query = "query($search: String, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { id idMal title { romaji english } coverImage { large } averageScore status genres episodes } } }";
+
+    let starts_with_letter = |title: &str| {
+        let first = title.trim_start().chars().next().unwrap_or(' ');
+        match letter.as_str() {
+            "#" => !first.is_ascii_alphabetic(),
+            "0" => first.is_ascii_digit(),
+            _ => first.to_ascii_uppercase() == letter.chars().next().unwrap_or(' '),
+        }
+    };
+
+    let mut items: Vec<Value> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut has_next = false;
+    // AniList's fuzzy search returns many non-prefix hits, so scan four pages
+    // per UI page to fill a grid of 24 actual matches.
+    for ap in (0..4).map(|i| (page - 1) * 4 + 1 + i) {
+        let j = match anilist::anilist_post(
+            &state.http,
+            query,
+            &json!({ "search": search, "page": ap }),
+            Duration::from_secs(10),
+        )
+        .await
+        {
+            Ok(j) => j,
+            Err(e) => return err_502(&format!("AniList {}", e)),
+        };
+        has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+        let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+        for m in media {
+            let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
+            let title = english.or_else(|| m["title"]["romaji"].as_str()).unwrap_or("");
+            if !starts_with_letter(title) {
+                continue;
+            }
+            let mal = m["idMal"].as_i64().unwrap_or(0);
+            let id = if mal > 0 { format!("mal-{}", mal) } else { m["id"].to_string() };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            items.push(json!({
+                "_id": id,
+                "name": title,
+                "englishName": english,
+                "thumbnail": m["coverImage"]["large"].as_str().unwrap_or(""),
+                "score": m["averageScore"].as_f64().map(|x| x / 10.0),
+                "status": m["status"],
+                "genres": m["genres"].as_array().cloned().unwrap_or_default(),
+                "availableEpisodes": { "sub": m["episodes"].as_i64().unwrap_or(0), "dub": 0 },
+            }));
+            if items.len() >= 24 {
+                break;
+            }
+        }
+        if items.len() >= 24 {
+            break;
+        }
+    }
+    let has_more = items.len() >= 24 && has_next;
+    Json(json!({ "items": items, "hasMore": has_more, "page": page })).into_response()
+}
+
+// ── /api/anime/airing ── (recent + upcoming episode rails)
+
+#[derive(Deserialize)]
+pub struct AiringRailQ {
+    pub kind: Option<String>,
+}
+
+pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRailQ>) -> impl IntoResponse {
+    let schedules = match airing_schedules(&state).await {
+        Ok(s) => s,
+        Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
+    };
+    let upcoming = q.kind.as_deref() == Some("upcoming");
+    let now = Utc::now().timestamp();
+
+    let mut rows: Vec<(i64, &Value)> = schedules
+        .iter()
+        .map(|s| (s["airingAt"].as_i64().unwrap_or(0), s))
+        .filter(|(ts, _)| if upcoming { *ts >= now } else { *ts <= now })
+        .collect();
+    rows.sort_by(|a, b| {
+        if upcoming { a.0.cmp(&b.0) } else { b.0.cmp(&a.0) }
+    });
+
+    let mut seen = HashSet::new();
+    let mut out: Vec<Value> = Vec::new();
+    for (ts, s) in rows {
+        let media = &s["media"];
+        let mal_id = media["idMal"].as_i64().unwrap_or(0);
+        if mal_id <= 0 || !seen.insert(mal_id) {
+            continue;
+        }
+        let english = media["title"]["english"].as_str().filter(|t| !t.is_empty());
+        let title = english.or_else(|| media["title"]["romaji"].as_str()).unwrap_or("");
+        out.push(json!({
+            "_id": mal_id.to_string(),
+            "name": title,
+            "englishName": english,
+            "thumbnail": media["coverImage"]["large"].as_str().unwrap_or(""),
+            "score": score_or_null(&media["averageScore"]),
+            "episode": s["episode"].as_i64().unwrap_or(0),
+            "airingAt": ts,
+        }));
+        if out.len() >= 20 {
+            break;
+        }
+    }
+    Json(json!(out)).into_response()
+}
+
+// ── /api/browse ──
+
+#[derive(Deserialize)]
+pub struct BrowseQ {
+    pub genres: Option<String>,
+    pub season: Option<String>,
+    pub year: Option<String>,
+    pub format: Option<String>,
+    pub status: Option<String>,
+    pub source: Option<String>,
+    pub rating: Option<String>,
+    #[serde(rename = "minEpisodes")]
+    pub min_episodes: Option<String>,
+    #[serde(rename = "maxEpisodes")]
+    pub max_episodes: Option<String>,
+    pub sort: Option<String>,
+    pub page: Option<String>,
+}
+
+fn csv(value: Option<String>) -> Vec<Value> {
+    value
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| json!(s.trim()))
+        .filter(|v| !v.as_str().unwrap_or("").is_empty())
+        .take(50)
+        .collect()
+}
+
+pub async fn browse(State(state): State<AppState>, Query(q): Query<BrowseQ>) -> impl IntoResponse {
+    let page = q
+        .page
+        .as_deref()
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 100);
+
+    let mut filters = Map::new();
+    filters.insert("genres".into(), json!(csv(q.genres)));
+    filters.insert("formats".into(), json!(csv(q.format)));
+    filters.insert("sources".into(), json!(csv(q.source)));
+    if let Some(v) = q.season {
+        filters.insert("season".into(), json!(v));
+    }
+    if let Some(v) = q.year.and_then(|s| s.parse::<i64>().ok()) {
+        filters.insert("seasonYear".into(), json!(v));
+    }
+    if let Some(v) = q.status {
+        filters.insert("status".into(), json!(v));
+    }
+    if let Some(v) = q.rating.and_then(|s| s.parse::<i64>().ok()).filter(|v| (0..=10).contains(v)) {
+        filters.insert("scoreMin".into(), json!(v * 10));
+    }
+    if let Some(v) = q.min_episodes.and_then(|s| s.parse::<i64>().ok()).filter(|v| *v >= 0) {
+        filters.insert("episodesMin".into(), json!(v));
+    }
+    if let Some(v) = q.max_episodes.and_then(|s| s.parse::<i64>().ok()).filter(|v| *v >= 0) {
+        filters.insert("episodesMax".into(), json!(v));
+    }
+    if let Some(v) = q.sort {
+        filters.insert("sort".into(), json!(v));
+    }
+
+    match anilist::browse_anime(&state.http, &Value::Object(filters), page).await {
+        Ok((items, has_more)) => {
+            Json(json!({ "items": items, "hasMore": has_more, "page": page })).into_response()
+        }
+        Err(e) => err_502(&e),
+    }
 }
 
 // ── /api/search ──
