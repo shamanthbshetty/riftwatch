@@ -356,24 +356,54 @@ async fn resolve_sources(
     };
 
     // Sources whose "dub" URL points at the exact same media as the sub URL
-    // are kept only as a last resort — prefer a provider with a real dub.
-    let mut seen_mislabeled: HashSet<String> = HashSet::new();
-    let mut mislabeled: Vec<Value> = Vec::new();
+    // are skipped entirely below: they play Japanese under a DUB selection.
 
     // Anikoto first (user preference — its extracted "Vidstream-1" HLS carries
     // the most subtitle tracks and skip windows), Aniwatch second as failover.
     for k in &anikoto {
         let key = source_media_key(k);
         if wants_dub && sub_media.contains(&key) {
-            push_source(k, wants_dub, &mut seen_mislabeled, &mut mislabeled);
-        } else {
-            push_source(k, wants_dub, &mut seen_media, &mut sources);
+            continue;
         }
+        push_source(k, wants_dub, &mut seen_media, &mut sources);
     }
+    // Aniwatch sometimes lists the SAME dub media id for a run of episodes
+    // (The Ramparts of Ice S2 eps 4-9 all point at one file). A real dub file
+    // is episode-specific, so if a neighbour resolves to the same media the
+    // source is an upstream placeholder and must not be played.
+    let aniwatch_placeholder = if wants_dub {
+        let mut neighbours: Vec<String> = Vec::new();
+        if let Ok(n) = ep.parse::<i64>() {
+            if n > 1 {
+                neighbours.push((n - 1).to_string());
+            }
+            neighbours.push((n + 1).to_string());
+        }
+        let mut shared = false;
+        for neighbour in neighbours {
+            let other = with_provider_timeout(
+                get_aniwatch_embed(&state.http, &show_name, &neighbour, "dub"),
+                "aniwatch",
+                None,
+            )
+            .await;
+            if let Some(a) = &aniwatch {
+                if other.as_ref().map(source_media_key).as_deref() == Some(source_media_key(a).as_str()) {
+                    shared = true;
+                    break;
+                }
+            }
+        }
+        shared
+    } else {
+        false
+    };
     if let Some(a) = &aniwatch {
         let key = source_media_key(a);
         if wants_dub && sub_media.contains(&key) {
-            push_source(a, wants_dub, &mut seen_mislabeled, &mut mislabeled);
+            // same file as the sub variant — not a dub.
+        } else if wants_dub && aniwatch_placeholder {
+            // same dub file as a neighbouring episode — upstream placeholder.
         } else {
             push_source(a, wants_dub, &mut seen_media, &mut sources);
         }
@@ -381,8 +411,6 @@ async fn resolve_sources(
     for k in &kenjitsu {
         push_source(k, wants_dub, &mut seen_media, &mut sources);
     }
-    sources.extend(mislabeled);
-
     if sources.is_empty() {
         let msg = if wants_dub {
             "No dubbed sources available for this episode."

@@ -406,7 +406,9 @@ async fn get_embed_url(
         };
         // 200 is not enough: taken-down embeds answer 200 with an "Error Code:"
         // body, which used to be handed to the player as alive.
-        if status < 400 && !page.contains("Error Code:") {
+        let error_page = page.to_ascii_lowercase().contains("<title>error")
+            || page.contains("Error Code:");
+        if status < 400 && !error_page {
             // Upgrade the embed to a direct stream when the player page
             // exposes one; the embed stays as the caller's fallback either way.
             let extracted = extract_player_sources(client, &embed_url, &format!("{}/", base))
