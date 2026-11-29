@@ -21,6 +21,9 @@
   <meta name="twitter:title" content="RiftWatch — Anime and movie streaming app for Windows" />
   <meta name="twitter:description" content="Free, open-source anime and movie app for Windows." />
 
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=clash-display@500,600&display=swap" rel="stylesheet" />
+
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -51,48 +54,64 @@
   </script>
 
   <style>
-    :root{--bg:#0c0c0f;--surface:#131318;--line:#292930;--fg:#ededf0;--muted:#a8a8b3;--accent:#e02828}
+    :root {
+      --bg:#0a0a0f;
+      --surface:#111115;
+      --ink:#e8e8ec;
+      --soft:#c8c8d2;
+      --accent:#e11d48;
+      --amber:#f59e0b;
+    }
     *{box-sizing:border-box}
     html{scroll-behavior:smooth}
-    body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+    body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.65 'Satoshi',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
     a{color:inherit}
-    .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-    header{border-bottom:1px solid var(--line)}
-    .head{max-width:1040px;margin:auto;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-    .brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:17px;letter-spacing:-.01em}
-    .brand img{width:24px;height:24px}
-    nav{display:flex;gap:22px;font-size:14px;color:var(--muted)}
-    nav a:hover{color:var(--fg)}
-    .dl{font-size:14px;font-weight:600;border-bottom:1px solid var(--accent);padding-bottom:2px}
-    .dl:hover{color:var(--accent)}
-    main{padding-bottom:80px}
-    .hero{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;padding:72px 0 64px}
-    h1{font-size:clamp(34px,4.4vw,52px);line-height:1.12;letter-spacing:-.025em;font-weight:650;margin:0 0 20px}
-    .lede{color:var(--muted);font-size:17px;margin:0 0 24px;max-width:52ch}
+    .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+    header{border-bottom:1px solid #25252a}
+    .head{max-width:1080px;margin:auto;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+    .brand{display:flex;align-items:center;gap:9px;font-family:'Clash Display',sans-serif;font-weight:600;font-size:18px;letter-spacing:-.01em}
+    .brand img{width:25px;height:25px}
+    nav{display:flex;gap:24px;font-size:14px;color:var(--soft)}
+    nav a:hover{color:var(--ink)}
+    .get{font-size:14px;color:var(--accent);border-bottom:1px solid var(--accent);padding-bottom:2px}
+    .get:hover{color:#fff}
+
+    h1,h2,h3{font-family:'Clash Display',sans-serif;font-weight:600;letter-spacing:-.02em;margin:0}
+    p{margin:0}
+    .hero{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:center;padding:64px 0 72px}
+    h1{font-size:clamp(36px,4.6vw,56px);line-height:1.08}
+    .lede{color:var(--soft);font-size:17px;margin:22px 0 28px;max-width:46ch}
     .actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-    .btn{background:var(--accent);color:#fff;padding:11px 18px;border-radius:6px;font-size:14px;font-weight:600}
-    .btn:hover{background:#c62222}
-    .link{font-size:14px;color:var(--muted);border-bottom:1px solid var(--line)}
-    .meta{color:var(--muted);font-size:13px;margin-top:18px}
-    .shot{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
-    .shot img{width:100%;display:block}
-    section{border-top:1px solid var(--line);padding:48px 0}
-    h2{font-size:21px;font-weight:650;letter-spacing:-.01em;margin:0 0 28px}
-    .row{display:grid;grid-template-columns:40px 220px 1fr;gap:20px;padding:18px 0;border-top:1px solid var(--line)}
-    .row:first-of-type{border-top:0}
-    .num{color:var(--muted);font-size:13px;padding-top:3px}
-    .row h3{margin:0;font-size:15px;font-weight:650}
-    .row p{margin:0;color:var(--muted);font-size:15px;max-width:64ch}
-    .shots{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-    .shots figcaption{color:var(--muted);font-size:13px;padding:12px 2px 0}
-    details{border-top:1px solid var(--line);padding:14px 0}
-    summary{cursor:pointer;font-weight:600;font-size:15px}
-    details p{color:var(--muted);font-size:14px;margin:8px 0 0;max-width:70ch}
-    .end{padding:48px 0 70px;border-top:1px solid var(--line)}
-    .end p{color:var(--muted);max-width:60ch;margin:0 0 20px}
-    footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:13px}
-    footer a{border-bottom:1px solid var(--line)}
-    @media(max-width:760px){.hero{grid-template-columns:1fr;padding:48px 0}.row{grid-template-columns:32px 1fr}.row p{grid-column:2}.shots{grid-template-columns:1fr}nav{display:none}}
+    .btn{display:inline-block;background:var(--accent);color:#fff;padding:12px 20px;border-radius:7px;font-size:14px;font-weight:700}
+    .btn:hover{background:#c41d40}
+    .quiet{font-size:14px;color:var(--soft);border-bottom:1px solid #3a3a42;padding-bottom:2px}
+    .note{color:var(--soft);font-size:13px;margin-top:22px}
+
+    .frame{border:1px solid #33333b;border-radius:9px;overflow:hidden;background:var(--surface);border-top:3px solid var(--accent)}
+    .frame img{display:block;width:100%}
+
+    section{border-top:1px solid #25252a;padding:52px 0}
+    h2{font-size:24px;margin-bottom:26px}
+    .feature{padding:20px 0;border-top:1px solid #25252a}
+    .feature:first-of-type{border-top:0}
+    .feature h3{font-size:17px;margin-bottom:6px}
+    .feature p{color:var(--soft);font-size:15px;max-width:66ch}
+    .tag{font-size:12px;color:var(--accent);margin-right:10px;vertical-align:2px}
+    .tag.dub{color:var(--amber)}
+
+    .gallery{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    .gallery figure{margin:0}
+    .gallery figcaption{color:var(--soft);font-size:13px;margin-top:10px}
+
+    details{border-top:1px solid #25252a;padding:15px 0}
+    summary{cursor:pointer;font-weight:500;font-size:15px}
+    details p{color:var(--soft);font-size:14px;margin-top:8px;max-width:70ch}
+
+    .close{padding:52px 0 72px;border-top:1px solid #25252a}
+    .close p{color:var(--soft);max-width:52ch;margin-bottom:22px}
+    footer{border-top:1px solid #25252a;padding:22px 0 40px;color:var(--soft);font-size:13px}
+    footer a{border-bottom:1px solid #3a3a42}
+    @media(max-width:780px){.hero{grid-template-columns:1fr;padding:48px 0}.gallery{grid-template-columns:1fr}nav{display:none}}
   </style>
 </head>
 <body>
@@ -100,12 +119,12 @@
     <div class="head">
       <a class="brand" href="#top"><img src="logo.svg" alt="" />RiftWatch</a>
       <nav>
-        <a href="#what">What it does</a>
-        <a href="#screenshots">Screenshots</a>
-        <a href="#faq">FAQ</a>
-        <a href="https://github.com/shamanthbshetty/riftwatch">GitHub</a>
+        <a href="#using">Using it</a>
+        <a href="#screens">Screens</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/shamanthbshetty/riftwatch">Source</a>
       </nav>
-      <a class="dl" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download</a>
+      <a class="get" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Get the app</a>
     </div>
   </header>
 
@@ -113,58 +132,58 @@
     <div class="wrap">
       <div class="hero">
         <div>
-          <h1>Anime and movies, on your Windows desktop.</h1>
-          <p class="lede">RiftWatch is a free app for anime, films and TV. Watch in sub or dub, keep a watchlist, save episodes for offline viewing, and follow the weekly airing schedule. No account, no ads.</p>
+          <h1>Anime and movies, on your desktop.</h1>
+          <p class="lede">RiftWatch is a free Windows app for anime, films and TV. Watch in sub or dub, follow the weekly airing schedule, save episodes for later and keep everything on your machine.</p>
           <div class="actions">
             <a class="btn" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download for Windows</a>
-            <a class="link" href="#screenshots">See screenshots</a>
+            <a class="quiet" href="#screens">See the screenshots</a>
           </div>
-          <p class="meta">Windows 10/11 · MIT licensed · Open source</p>
+          <p class="note">No account. No ads. MIT licensed.</p>
         </div>
-        <div class="shot">
-          <img src="screenshots/home-anime.png" alt="RiftWatch home screen with anime discovery rails" />
+        <div class="frame">
+          <img src="screenshots/home-anime.png" alt="RiftWatch home screen showing anime discovery, continue watching and the airing schedule" />
         </div>
       </div>
     </div>
 
-    <section id="what">
+    <section id="using">
       <div class="wrap">
-        <h2>What it does</h2>
-        <div class="row"><span class="num">01</span><h3>Finds things to watch</h3><p>Browse trending, popular and top-rated anime. Filter by genre, season, year and score, browse A–Z, or check what airs this week.</p></div>
-        <div class="row"><span class="num">02</span><h3>Plays what you found</h3><p>Stream in sub or dub, switch providers, pick a quality level, and use the keyboard shortcuts. Movies and TV shows use the same player.</p></div>
-        <div class="row"><span class="num">03</span><h3>Works offline</h3><p>Save MP4 files or HLS streams locally. RiftWatch keeps watchlists, resume positions and history on your machine.</p></div>
+        <h2>Using it</h2>
+        <div class="feature"><h3><span class="tag">sub</span><span class="tag dub">dub</span>Finding something to watch</h3><p>Browse what is trending, filter by genre, season, year and score, look through the A–Z list, or check the weekly airing schedule.</p></div>
+        <div class="feature"><h3>Playing it</h3><p>The player handles subtitles, quality and keyboard shortcuts. Switch audio tracks and providers when a stream misbehaves.</p></div>
+        <div class="feature"><h3>Keeping it</h3><p>Save MP4 files or HLS streams locally. Watchlists, resume positions and history stay in local storage.</p></div>
       </div>
     </section>
 
-    <section id="screenshots">
+    <section id="screens">
       <div class="wrap">
-        <h2>Screenshots</h2>
-        <div class="shots">
-          <figure><div class="shot"><img src="screenshots/home-movies.png" alt="RiftWatch movies and TV section" /></div><figcaption>Movies and TV shows.</figcaption></figure>
-          <figure><div class="shot"><img src="screenshots/watch-player.png" alt="RiftWatch player with subtitles and episodes" /></div><figcaption>Player with subtitles and episodes.</figcaption></figure>
+        <h2>Screens</h2>
+        <div class="gallery">
+          <figure><div class="frame"><img src="screenshots/home-movies.png" alt="RiftWatch movies and TV section" /></div><figcaption>Movies and TV shows.</figcaption></figure>
+          <figure><div class="frame"><img src="screenshots/watch-player.png" alt="RiftWatch player with subtitles and episode list" /></div><figcaption>The player, with subtitles and episodes.</figcaption></figure>
         </div>
       </div>
     </section>
 
-    <section id="faq">
+    <section id="questions">
       <div class="wrap">
         <h2>Questions</h2>
-        <details><summary>Is it free?</summary><p>Yes. MIT licensed, no account, subscription or ads.</p></details>
-        <details><summary>What can I watch?</summary><p>Anime series, anime movies, films and TV shows from public sources. There is a weekly airing schedule and episode notifications.</p></details>
+        <details><summary>Is it free?</summary><p>Yes. MIT licensed, with no account, subscription or ads.</p></details>
+        <details><summary>What can I watch?</summary><p>Anime series, anime movies, films and TV shows from public sources. It also tracks air dates and new episodes.</p></details>
         <details><summary>Can I watch offline?</summary><p>Yes. Direct MP4 files and HLS streams are saved locally.</p></details>
-        <details><summary>Does RiftWatch host the videos?</summary><p>No. It finds publicly available streams and plays them locally.</p></details>
+        <details><summary>Does RiftWatch host the videos?</summary><p>No. It finds public streams and plays them locally.</p></details>
         <details><summary>Which Windows versions work?</summary><p>Windows 10 and 11 with WebView2 installed.</p></details>
       </div>
     </section>
 
-    <div class="wrap end">
-      <p>The installer is on GitHub Releases. RiftWatch checks for signed updates on startup.</p>
+    <div class="wrap close">
+      <p>The installer is on GitHub Releases. RiftWatch checks for signed updates when you open it.</p>
       <a class="btn" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download for Windows</a>
     </div>
   </main>
 
   <footer>
-    <div class="wrap">By <a href="https://github.com/shamanthbshetty">Shamanth B Shetty</a> · <a href="https://github.com/shamanthbshetty/riftwatch">Source</a> · <a href="https://github.com/shamanthbshetty/riftwatch/releases">Releases</a></div>
+    <div class="wrap">By <a href="https://github.com/shamanthbshetty">Shamanth B Shetty</a>. <a href="https://github.com/shamanthbshetty/riftwatch">Source</a>. <a href="https://github.com/shamanthbshetty/riftwatch/releases">Releases</a>.</div>
   </footer>
 </body>
 </html>
