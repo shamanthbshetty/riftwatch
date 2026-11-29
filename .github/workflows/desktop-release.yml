@@ -40,8 +40,8 @@ jobs:
               -f tag_name="$TAG" \
               -f name="RiftWatch $TAG" \
               -f body="Installers for Windows, macOS and Linux are attached below. Pick the one for your system." \
-              -f draft=true \
-              -f prerelease=false \
+              -F draft=true \
+              -F prerelease=false \
               --jq .id)
             echo "id=$id" >> "$GITHUB_OUTPUT"
           fi
