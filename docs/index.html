@@ -232,13 +232,21 @@
           .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
           .then(function (release) {
             var assets = (release.assets || []).map(function (a) { return a.browser_download_url; });
-            var url = assets.filter(function (u) { return matches(platform, u); })[0];
-            window.location.href = url || FALLBACK;
+            var url = assets.filter(function (u) { return matches(platform, u); })[0] || FALLBACK;
+            // A real link click lets the browser handle the download prompt,
+            // including its "ask where to save" dialog and prefilled filename.
+            var a = document.createElement('a');
+            a.href = url;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
           })
           .catch(function () { window.location.href = FALLBACK; });
       }
 
-      Array.prototype.forEach.call(document.querySelectorAll('[data-download]'), function (el) {
+      // Only the auto-detecting buttons need JS. The platform links are real
+      // anchors so the browser handles the Save As prompt natively.
+      Array.prototype.forEach.call(document.querySelectorAll('[data-download="auto"]'), function (el) {
         el.addEventListener('click', function (e) {
           e.preventDefault();
           var requested = el.getAttribute('data-download');
