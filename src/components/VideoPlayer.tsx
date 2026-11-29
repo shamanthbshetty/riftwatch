@@ -194,6 +194,7 @@ export default function VideoPlayer({
   const [scrub, setScrub] = useState<number | null>(null); // 0..1 while dragging
   const [mutedByAutoplay, setMutedByAutoplay] = useState(false);
   const [preview, setPreview] = useState<number | null>(null);
+  const [previewFrame, setPreviewFrame] = useState<string | null>(null);
   const [showError, setShowError] = useState(false);
 
   const menuOpenRef = useRef(menuOpen);
@@ -202,6 +203,11 @@ export default function VideoPlayer({
   useEffect(() => { menuOpenRef.current = menuOpen; }, [menuOpen]);
   const durationRef = useRef(0);
   useEffect(() => { durationRef.current = duration; }, [duration]);
+  // A separate, muted player renders scrub thumbnails without disturbing
+  // playback. It loads only the lowest variant and seeks on hover.
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewSeekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewBucket = useRef<number | null>(null);
 
   /* keep url state in a ref for long-lived (empty-deps) handlers */
   const srcRef = useRef(src);
@@ -650,6 +656,67 @@ export default function VideoPlayer({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
+  /* ------- scrub thumbnail pipeline ------- */
+  useEffect(() => {
+    const pv = previewVideoRef.current;
+    if (!pv || !src) return;
+    let cancelled = false;
+    let phls: import("hls.js").default | null = null;
+    setPreviewFrame(null);
+
+    const drawFrame = () => {
+      if (cancelled || !pv.videoWidth || !pv.videoHeight) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 168;
+        canvas.height = 94;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(pv, 0, 0, canvas.width, canvas.height);
+        setPreviewFrame(canvas.toDataURL("image/jpeg", 0.6));
+      } catch { /* tainted or not ready — keep the plain time tooltip */ }
+    };
+    pv.addEventListener("seeked", drawFrame);
+
+    if (src.includes(".m3u8")) {
+      void import("hls.js").then(({ default: Hls }) => {
+        if (cancelled || !Hls.isSupported()) return;
+        phls = new Hls({
+          enableWorker: true,
+          startLevel: 0,
+          maxBufferLength: 4,
+          maxMaxBufferLength: 8,
+          backBufferLength: 0,
+          capLevelToPlayerSize: false,
+        });
+        phls.on(Hls.Events.MANIFEST_PARSED, () => {
+          // Cheapest variant is enough for a 168px thumbnail.
+          if (phls) phls.currentLevel = 0;
+        });
+        phls.on(Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) setPreviewFrame(null);
+        });
+        phls.loadSource(src);
+        phls.attachMedia(pv);
+      });
+    } else {
+      pv.src = src;
+    }
+
+    return () => {
+      cancelled = true;
+      pv.removeEventListener("seeked", drawFrame);
+      if (previewSeekTimer.current) clearTimeout(previewSeekTimer.current);
+      previewBucket.current = null;
+      try { phls?.destroy(); } catch { /* already gone */ }
+      if (previewFrame) setPreviewFrame(null);
+      pv.removeAttribute("src");
+      pv.load();
+    };
+    // `previewFrame` is intentionally not a dependency: the cleanup resets it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -833,6 +900,21 @@ export default function VideoPlayer({
     const f = fracFromEvent(e, bar);
     setPreview(f);
     if (scrubRef.current) setScrub(f);
+
+    // Seek the hidden player only when the hovered second changes, and
+    // debounce so sweeping the bar doesn't fire dozens of seeks.
+    const t = f * durationRef.current;
+    const bucket = Math.floor(t);
+    if (bucket !== previewBucket.current) {
+      previewBucket.current = bucket;
+      if (previewSeekTimer.current) clearTimeout(previewSeekTimer.current);
+      previewSeekTimer.current = setTimeout(() => {
+        const pv = previewVideoRef.current;
+        if (!pv || !Number.isFinite(pv.duration) || pv.duration <= 0) return;
+        const target = Math.min(Math.max(0, t), pv.duration - 0.1);
+        try { pv.currentTime = target; } catch { /* not seekable yet */ }
+      }, 90);
+    }
     void e.stopPropagation();
   }, []);
 
@@ -851,6 +933,8 @@ export default function VideoPlayer({
 
   const onBarPointerLeave = useCallback(() => {
     setPreview(null);
+    previewBucket.current = null;
+    if (previewSeekTimer.current) clearTimeout(previewSeekTimer.current);
   }, []);
 
   /* ------- skip intro / outro pills ------- */
@@ -929,6 +1013,16 @@ export default function VideoPlayer({
       className="relative aspect-video w-full overflow-hidden rounded-lg bg-black select-none [container-type:size] group/player"
       tabIndex={-1}
     >
+      {/* offscreen decoder for scrub thumbnails — never audible or visible */}
+      <video
+        ref={previewVideoRef}
+        muted
+        playsInline
+        preload="auto"
+        crossOrigin="anonymous"
+        aria-hidden="true"
+        className="pointer-events-none absolute h-px w-px opacity-0"
+      />
       <video
         ref={videoRef}
         className="h-full w-full object-contain"
@@ -1226,13 +1320,23 @@ export default function VideoPlayer({
             )}
           </div>
 
-          {/* hover/drag time tooltip */}
+          {/* hover/drag thumbnail + time tooltip */}
           {previewTime !== null && (
             <div
-              className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 rounded bg-black/90 px-2 py-0.5 text-xs font-medium text-white"
-              style={{ left: `${(preview ?? 0) * 100}%`, whiteSpace: "nowrap" }}
+              className="pointer-events-none absolute -top-[118px] z-20 -translate-x-1/2"
+              style={{ left: `${Math.min(Math.max(preview ?? 0, 0.1), 0.9) * 100}%` }}
             >
-              {fmtTime(previewTime)}
+              <div className="w-48 overflow-hidden rounded-md border border-white/25 bg-black shadow-2xl">
+                {previewFrame ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={previewFrame} alt="" className="block h-[94px] w-full object-cover" />
+                ) : (
+                  <div className="h-[94px] w-full bg-neutral-800" />
+                )}
+                <div className="bg-white py-0.5 text-center text-[11px] font-bold text-black tabular-nums">
+                  {fmtTime(previewTime)}
+                </div>
+              </div>
             </div>
           )}
         </div>
