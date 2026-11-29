@@ -89,7 +89,10 @@ pub async fn anilist_post(
     let payload = Value::Object(body);
 
     let mut last_err = String::new();
-    for attempt in 0..2 {
+    // AniList rate-limits per IP (30 req/min) and its Retry-After is often
+    // longer than a second or two. Two quick tries made a 429 drop straight
+    // into the caller's fallback; give it a few tries with a real wait.
+    for attempt in 0..3 {
         let res = client
             .post(ANILIST_URL)
             .header("Content-Type", "application/json")
@@ -117,14 +120,14 @@ pub async fn anilist_post(
         }
         last_err = format!("AniList {}", status);
         let retryable = status.as_u16() == 429 || status.is_server_error();
-        if retryable && attempt == 0 {
+        if retryable && attempt + 1 < 3 {
             let wait = if status.as_u16() == 429 {
                 res.headers()
                     .get("retry-after")
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.parse::<u64>().ok())
                     .unwrap_or(1)
-                    .clamp(1, 2)
+                    .clamp(1, 10)
             } else {
                 1
             };
@@ -1193,25 +1196,28 @@ pub async fn fetch_airing_schedules(
     let mut page: i64 = 1;
     let mut has_next = true;
     while has_next && page <= 10 {
-        let j = anilist_post(
+        let result = anilist_post(
             client,
             AIRING_QUERY,
             &json!({ "start": start, "end": end, "page": page }),
             Duration::from_secs(10),
         )
-        .await?;
+        .await;
+        let j = match result {
+            Ok(j) => j,
+            // A later page failing must not throw away the pages we already
+            // have — that would turn a full schedule into an empty one.
+            Err(_e) if !all.is_empty() => return Ok(all),
+            Err(e) => return Err(e),
+        };
         if let Some(arr) = j["data"]["Page"]["airingSchedules"].as_array() {
             all.extend(arr.iter().cloned());
         }
         has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
         page += 1;
     }
+    if all.is_empty() {
+        return Err("AniList returned no airing schedules".into());
+    }
     Ok(all)
-}
-
-/// Currently airing Kitsu anime (raw `data` rows) for the schedule fallback.
-pub async fn fetch_kitsu_current(client: &reqwest::Client) -> Result<Vec<Value>, String> {
-    let url = format!("{}?filter[status]=current&page[limit]=20&sort=-favoritesCount", KITSU_ANIME_URL);
-    let j = kitsu_get(client, &url, Duration::from_secs(10)).await?;
-    Ok(j["data"].as_array().cloned().unwrap_or_default())
 }

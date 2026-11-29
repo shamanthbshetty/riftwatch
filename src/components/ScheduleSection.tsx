@@ -79,6 +79,9 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
   const [schedule, setSchedule] = useState<DaySchedule>({});
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const [error, setError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [page, setPage] = useState(1);
   // null = follow the default day, a string = the user picked one explicitly.
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -88,27 +91,56 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
     let cancelled = false;
     cachedFetch<DaySchedule>("/api/schedule?page=1")
       .then((data) => {
-        if (cancelled || !data || data.error) return;
-        setSchedule((prev) => mergeSchedule(prev, data, false));
+        if (cancelled) return;
+        if (!data || data.error) {
+          setError(true);
+          return;
+        }
+        setError(false);
+        setSchedule(data);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retryKey]);
+
+  function selectDay(d: string) {
+    if (d === activeDay) return;
+    setPickedDay(d);
+    setPage(1);
+    // Page state is global to the rail, so a day picked after paging ahead
+    // would otherwise skip straight to a high page on its first "Show more".
+    // Re-fetch page 1 (served from the client cache when still fresh).
+    setSchedule({});
+    setLoading(true);
+    setRetryKey((k) => k + 1);
+  }
+
+  function retry() {
+    setLoading(true);
+    setRetryKey((k) => k + 1);
+  }
 
   function handleShowMore() {
     const nextPage = page + 1;
     setLoadingMore(true);
-    setPage(nextPage);
     cachedFetch<DaySchedule>(`/api/schedule?page=${nextPage}`)
       .then((data) => {
-        if (data && !data.error) setSchedule((prev) => mergeSchedule(prev, data, true));
+        if (!data || data.error) {
+          setMoreError(true);
+          return;
+        }
+        setMoreError(false);
+        setSchedule((prev) => mergeSchedule(prev, data, true));
+        setPage(nextPage);
       })
-      .catch(() => {})
+      .catch(() => setMoreError(true))
       .finally(() => setLoadingMore(false));
   }
 
@@ -129,7 +161,7 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
         {DAYS.map((d) => (
           <button
             key={d}
-            onClick={() => { setPickedDay(d); setPage(1); }}
+            onClick={() => selectDay(d)}
             className={`rounded-chip px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
               d === activeDay
                 ? "bg-accent text-white"
@@ -150,6 +182,19 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
             <Skeleton key={i} className="h-16" />
           ))}
         </div>
+      ) : error ? (
+        <EmptyState
+          title="Couldn't load the airing schedule."
+          description="The schedule provider didn't respond. Try again in a moment."
+          action={
+            <button
+              onClick={retry}
+              className="rounded-control border border-border bg-surface px-4 py-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover"
+            >
+              Retry
+            </button>
+          }
+        />
       ) : entries.length === 0 ? (
         <EmptyState title={`Nothing scheduled for ${DAY_LABELS[activeDay]}.`} />
       ) : (
@@ -193,6 +238,11 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
                 {loadingMore ? "Loading…" : "Show more"}
               </button>
             </div>
+          )}
+          {moreError && (
+            <p className="mt-2 text-center text-2xs text-text-secondary">
+              Unable to load more entries. Try again.
+            </p>
           )}
         </>
       )}

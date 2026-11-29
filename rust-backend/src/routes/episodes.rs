@@ -328,6 +328,53 @@ async fn resolve_title_fallback(client: &reqwest::Client, title: &str) -> Result
     }))
 }
 
+/// Some AllAnime show nodes exist but carry `availableEpisodesDetail: null`
+/// (Fool Night is one). The direct-id path accepts that node verbatim, so the
+/// detail page showed "No episodes yet" even though AniList knows the run
+/// length. Derive 1..N from AniList, exactly like the AniList resolution paths.
+async fn fill_episodes_from_anilist(client: &reqwest::Client, show: &mut ShowDetail) {
+    if !show.available_episodes_detail.sub.is_empty() || !show.available_episodes_detail.dub.is_empty() {
+        return;
+    }
+    let (field, value) = if let Ok(n) = show.mal_id.parse::<i64>() {
+        ("idMal", n)
+    } else if let Ok(n) = show.id.parse::<i64>() {
+        ("id", n)
+    } else {
+        ("", 0)
+    };
+    let (query, vars) = if field.is_empty() {
+        (
+            "query($search: String) { Page(perPage: 1) { media(search: $search, type: ANIME) { episodes nextAiringEpisode { episode } } } }".to_string(),
+            json!({ "search": show.name }),
+        )
+    } else {
+        (
+            format!(r#"query($id: Int!) {{ Media({}: $id, type: ANIME) {{ episodes nextAiringEpisode {{ episode }} }} }}"#, field),
+            json!({ "id": value }),
+        )
+    };
+    let count = match anilist_post(client, &query, &vars, Duration::from_secs(8)).await {
+        Ok(j) => {
+            let m = if field.is_empty() { &j["data"]["Page"]["media"][0] } else { &j["data"]["Media"] };
+            let mut n = m["episodes"].as_i64().unwrap_or(0);
+            // `episodes` is null for airing shows; the next airing episode
+            // number still tells us how many have already released.
+            if n <= 0 {
+                n = m["nextAiringEpisode"]["episode"].as_i64().unwrap_or(1) - 1;
+            }
+            n.max(0)
+        }
+        Err(_) => 0,
+    };
+    if count <= 0 {
+        return;
+    }
+    let ids: Vec<String> = (1..=count).map(|i| i.to_string()).collect();
+    show.available_episodes = Avail { sub: ids.len() as i64, dub: ids.len() as i64 };
+    show.available_episodes_detail = AvailDetail { sub: ids.clone(), dub: ids };
+}
+
 pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl IntoResponse {
     let id = match q.id { Some(i) if !i.is_empty() => i, _ => return (StatusCode::BAD_REQUEST, Json(json!({"error":"id required"}))).into_response() };
     if !id.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-') || id.len() > 100 {
@@ -428,6 +475,10 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
         } else {
             mal_id = s.mal_id.clone();
         }
+    }
+
+    if let Some(s) = &mut show {
+        fill_episodes_from_anilist(&state.http, s).await;
     }
 
     match show {

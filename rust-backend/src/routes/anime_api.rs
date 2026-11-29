@@ -11,7 +11,7 @@ use axum::{
 use chrono::{Datelike, FixedOffset, SecondsFormat, Timelike, TimeZone, Utc};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -325,9 +325,13 @@ pub struct SchedQ {
     pub page: Option<String>,
 }
 
-// The complete AniList weekly window, cached 30 min.
+// The complete AniList weekly window, cached 30 min. A last-good copy is kept
+// past expiry so a transient AniList failure serves the full previous week
+// instead of the sparse Kitsu fallback (which only ever had a few entries).
 static SCHEDULE_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
     LazyLock::new(|| Mutex::new(None));
+const SCHEDULE_TTL: Duration = Duration::from_secs(30 * 60);
+const SCHEDULE_MAX_STALE: Duration = Duration::from_secs(6 * 60 * 60);
 
 fn format_jst(ts: i64) -> String {
     let dt = chrono::DateTime::from_timestamp(ts, 0)
@@ -336,10 +340,12 @@ fn format_jst(ts: i64) -> String {
     format!("{:02}:{:02}", dt.hour(), dt.minute())
 }
 
-// UTC day-of-week, mon..sun — same indexing as TS DAYS[getUTCDay()…].
+// JST day-of-week, mon..sun. Times are rendered in JST and the UI highlights
+// "today" in JST too — bucketing by UTC pushed anything airing 00:00–08:59 JST
+// into the previous day's tab, leaving that tab with a single card.
 fn day_index(ts: i64) -> usize {
     chrono::DateTime::from_timestamp(ts, 0)
-        .map(|d| d.weekday().num_days_from_monday() as usize)
+        .map(|d| d.with_timezone(&*JST).weekday().num_days_from_monday() as usize)
         .unwrap_or(0)
 }
 
@@ -350,17 +356,6 @@ fn score_or_null(v: &Value) -> Value {
     }
 }
 
-fn rating_score(v: &Value) -> Value {
-    let s = v.as_str().unwrap_or("");
-    if s.is_empty() {
-        return Value::Null;
-    }
-    match s.parse::<f64>() {
-        Ok(x) => json!(x.round() / 10.0),
-        Err(_) => Value::Null,
-    }
-}
-
 fn sort_entries(entries: &mut [Value]) {
     entries.sort_by(|a, b| {
         let sa = a["score"].as_f64().unwrap_or(0.0);
@@ -368,57 +363,6 @@ fn sort_entries(entries: &mut [Value]) {
         sb.partial_cmp(&sa)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-}
-
-fn empty_days() -> Value {
-    let mut m = Map::new();
-    for d in DAYS {
-        m.insert(d.to_string(), json!({ "entries": [], "hasMore": false }));
-    }
-    Value::Object(m)
-}
-
-async fn kitsu_schedule(client: &reqwest::Client) -> Result<Value, String> {
-    let data = anilist::fetch_kitsu_current(client).await?;
-    let mut grouped: Vec<Vec<Value>> = vec![Vec::new(); 7];
-    for d in &data {
-        let a = &d["attributes"];
-        let nr = match a["nextRelease"].as_str() {
-            Some(s) => s,
-            None => continue,
-        };
-        let dt = match chrono::DateTime::parse_from_rfc3339(nr) {
-            Ok(v) => v.with_timezone(&Utc),
-            Err(_) => continue,
-        };
-        let title = a["titles"]["en"]
-            .as_str()
-            .filter(|t| !t.is_empty())
-            .or_else(|| a["titles"]["en_jp"].as_str().filter(|t| !t.is_empty()))
-            .or_else(|| a["canonicalTitle"].as_str())
-            .unwrap_or("");
-        let entry = json!({
-            "title": title,
-            "time": format_jst(dt.timestamp()),
-            "malId": 0,
-            "thumbnail": a["posterImage"]["large"].as_str()
-                .or_else(|| a["posterImage"]["original"].as_str())
-                .unwrap_or(""),
-            "score": rating_score(&a["averageRating"]),
-            "genres": [],
-        });
-        grouped[dt.weekday().num_days_from_monday() as usize].push(entry);
-    }
-    let mut result = Map::new();
-    for (i, day) in DAYS.iter().enumerate() {
-        let mut entries = std::mem::take(&mut grouped[i]);
-        sort_entries(&mut entries);
-        result.insert(
-            day.to_string(),
-            json!({ "entries": entries, "hasMore": false }),
-        );
-    }
-    Ok(Value::Object(result))
 }
 
 pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
@@ -433,35 +377,55 @@ pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) ->
         .map(|v| v.floor() as u64)
         .unwrap_or(1);
 
-    let cached: Option<Vec<Value>> = {
+    let cached: Option<(Duration, Vec<Value>)> = {
         let guard = SCHEDULE_CACHE.lock().unwrap();
         guard
             .as_ref()
-            .filter(|(ts, _)| ts.elapsed() < Duration::from_secs(30 * 60))
-            .map(|(_, v)| v.clone())
+            .map(|(ts, v)| (ts.elapsed(), v.clone()))
     };
 
     let schedules = match cached {
-        Some(s) => s,
+        Some((age, s)) if age < SCHEDULE_TTL => s,
+        // Refresh an expired cache, but keep the old full week on failure.
+        // The Kitsu "current" list has only a handful of nextRelease values,
+        // so swapping in its 3 entries made days look empty.
+        Some((age, s)) => {
+            let now = Utc::now().timestamp();
+            match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400)
+                .await
+            {
+                Ok(fresh) => {
+                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+                    fresh
+                }
+                Err(_) if age < SCHEDULE_MAX_STALE => s,
+                Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
+            }
+        }
         None => {
             let now = Utc::now().timestamp();
             match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400)
                 .await
             {
-                Ok(s) => {
-                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), s.clone()));
-                    s
+                Ok(fresh) => {
+                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+                    fresh
                 }
-                // AniList down — Kitsu currently airing, then empty days.
-                Err(_) => {
-                    return Json(kitsu_schedule(&state.http).await.unwrap_or_else(|_| empty_days()))
-                        .into_response()
-                }
+                Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
             }
         }
     };
 
+    if schedules.is_empty() {
+        return err_502("airing schedule unavailable (AniList returned no airings)");
+    }
+
     let mut grouped: Vec<Vec<Value>> = vec![Vec::new(); 7];
+    // The ±4d window contains the same weekday twice. Without deduping, a
+    // show's two airings eat two of the 15 page-1 slots and push other titles
+    // off the tab entirely. AniList returns nodes in TIME order, so replacing
+    // an existing key keeps the newer (upcoming) airing.
+    let mut index: Vec<HashMap<String, usize>> = (0..7).map(|_| HashMap::new()).collect();
     for s in &schedules {
         let ts = s["airingAt"].as_i64().unwrap_or(0);
         let media = &s["media"];
@@ -470,15 +434,28 @@ pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) ->
             .filter(|t| !t.is_empty())
             .or_else(|| media["title"]["romaji"].as_str())
             .unwrap_or("");
+        let mal_id = media["idMal"].as_i64().unwrap_or(0);
+        let key = if mal_id > 0 {
+            format!("mal:{}", mal_id)
+        } else {
+            format!("title:{}", title)
+        };
+        let idx = day_index(ts);
         let entry = json!({
             "title": title,
             "time": format_jst(ts),
-            "malId": media["idMal"].as_i64().unwrap_or(0),
+            "malId": mal_id,
             "thumbnail": media["coverImage"]["large"].as_str().unwrap_or(""),
             "score": score_or_null(&media["averageScore"]),
             "genres": media["genres"].as_array().cloned().unwrap_or_default(),
         });
-        grouped[day_index(ts)].push(entry);
+        match index[idx].get(&key) {
+            Some(&pos) => grouped[idx][pos] = entry,
+            None => {
+                index[idx].insert(key, grouped[idx].len());
+                grouped[idx].push(entry);
+            }
+        }
     }
 
     // Cap pagination: 10 pages x 15 = 150 entries per day is far beyond any
