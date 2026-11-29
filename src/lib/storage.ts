@@ -617,10 +617,18 @@ function pruneNotifications(list: AppNotification[]): AppNotification[] {
 }
 
 function migrateNotifications(list: AppNotification[]): AppNotification[] {
-  const migrated = get<boolean>("notif-migrated-v5");
-  if (migrated) return list;
-  set("notif-migrated-v5", true);
-  return [];
+  let out = list;
+  if (!get<boolean>("notif-migrated-v5")) {
+    set("notif-migrated-v5", true);
+    out = [];
+  }
+  // One-shot cleanup of bogus "New: N dub" alerts produced when synthetic
+  // episode lists were diffed against real provider counts.
+  if (!get<boolean>("notif-migrated-v6")) {
+    set("notif-migrated-v6", true);
+    out = out.filter((n) => !/^New: \d+ (sub|dub)(, \d+ (sub|dub))?$/.test(n.body));
+  }
+  return out;
 }
 
 export function getNotifications(): AppNotification[] {

@@ -28,6 +28,12 @@ struct ShowDetail {
     available_episodes: Avail,
     #[serde(rename = "availableEpisodesDetail")]
     available_episodes_detail: AvailDetail,
+    /// True when the episode arrays were invented from AniList's count rather
+    /// than read from a provider. Notifications must never treat these as real.
+    #[serde(rename = "episodesEstimated")]
+    episodes_estimated: bool,
+    #[serde(rename = "airedEpisodes")]
+    aired_episodes: i64,
     format: String,
     season: String,
     aired: String,
@@ -269,6 +275,7 @@ async fn resolve_anilist_by_id(
         // Real ids from AllAnime when it has the show; AniList's episode count
         // (null on airing titles) only as a fallback.
         let ep_count = media["episodes"].as_i64().unwrap_or(0);
+        let mut episodes_estimated = ep_count > 0;
         let mut detail = AvailDetail {
             sub: (1..=ep_count).map(|i| i.to_string()).collect(),
             dub: (1..=ep_count).map(|i| i.to_string()).collect(),
@@ -279,6 +286,7 @@ async fn resolve_anilist_by_id(
         if let Some(aa) = avail_by_allanime_name(client, &name).await {
             show_id = aa.id;
             detail = aa.detail;
+            episodes_estimated = false;
         }
         return Ok(Some(ShowDetail {
             id: show_id,
@@ -293,6 +301,8 @@ async fn resolve_anilist_by_id(
             tags: vec![],
             available_episodes: Avail { sub: detail.sub.len() as i64, dub: detail.dub.len() as i64 },
             available_episodes_detail: detail,
+            episodes_estimated,
+            aired_episodes: ep_count,
             ..Default::default()
         }));
     }
@@ -318,6 +328,7 @@ async fn resolve_title_fallback(client: &reqwest::Client, title: &str) -> Result
     let title_name = media["title"]["english"].as_str().or_else(|| media["title"]["romaji"].as_str()).unwrap_or(title);
     let genres: Vec<String> = media["genres"].as_array().map(|a| a.iter().filter_map(|g| g.as_str().map(String::from)).collect()).unwrap_or_default();
     let ep_count = media["episodes"].as_i64().unwrap_or(0);
+    let mut episodes_estimated = ep_count > 0;
     let mut detail = AvailDetail {
         sub: (1..=ep_count).map(|i| i.to_string()).collect(),
         dub: (1..=ep_count).map(|i| i.to_string()).collect(),
@@ -326,6 +337,7 @@ async fn resolve_title_fallback(client: &reqwest::Client, title: &str) -> Result
     if let Some(aa) = avail_by_allanime_name(client, title_name).await {
         show_id = aa.id;
         detail = aa.detail;
+        episodes_estimated = false;
     }
     Ok(Some(ShowDetail {
         id: show_id,
@@ -340,6 +352,8 @@ async fn resolve_title_fallback(client: &reqwest::Client, title: &str) -> Result
         tags: vec![],
         available_episodes: Avail { sub: detail.sub.len() as i64, dub: detail.dub.len() as i64 },
         available_episodes_detail: detail,
+        episodes_estimated,
+        aired_episodes: ep_count,
         ..Default::default()
     }))
 }
@@ -427,14 +441,19 @@ async fn enrich_show_from_upstream(client: &reqwest::Client, show: &mut ShowDeta
                 show.studios = json_names(&m["studios"]["nodes"]);
             }
 
+            let mut aired = m["episodes"].as_i64().unwrap_or(0);
+            if aired <= 0 {
+                aired = m["nextAiringEpisode"]["episode"].as_i64().unwrap_or(1) - 1;
+            }
+            show.aired_episodes = aired.max(0);
             let empty = show.available_episodes_detail.sub.is_empty()
                 && show.available_episodes_detail.dub.is_empty();
             if empty {
-                let mut count = m["episodes"].as_i64().unwrap_or(0);
-                if count <= 0 {
-                    count = m["nextAiringEpisode"]["episode"].as_i64().unwrap_or(1) - 1;
-                }
+                let count = aired;
                 if count > 0 {
+                    // Mark this as a navigational guess: the notifier must not
+                    // treat a fabricated dub list as newly released episodes.
+                    show.episodes_estimated = true;
                     let ids: Vec<String> = (1..=count).map(|i| i.to_string()).collect();
                     show.available_episodes = Avail { sub: ids.len() as i64, dub: ids.len() as i64 };
                     show.available_episodes_detail = AvailDetail { sub: ids.clone(), dub: ids };

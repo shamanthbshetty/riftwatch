@@ -59,10 +59,16 @@ export default function EpisodeNotifier() {
             if (!res.ok) continue;
             const data = await res.json();
             if (cancelled) return;
+            // The backend invents 1..N lists when a provider has no episode
+            // ids (Fool Night, transient AllAnime failures). Those numbers are
+            // for the episode grid only — never report them as new releases.
+            if (data.episodesEstimated === true) continue;
+
             const subEps: string[] = data.availableEpisodesDetail?.sub ?? [];
             const dubEps: string[] = data.availableEpisodesDetail?.dub ?? [];
-            const subCount = subEps.length;
-            const dubCount = dubEps.length;
+            const latestSub = latestEpisode(subEps);
+            const latestDub = latestEpisode(dubEps);
+            if (latestSub === 0 && latestDub === 0) continue;
             const title = data.englishName || data.name || item.englishName || item.title;
 
             const prev = cache[item.id];
@@ -73,16 +79,22 @@ export default function EpisodeNotifier() {
               prevDub = prev.dub;
             } else if (typeof prev === "number") {
               prevSub = prev;
-              prevDub = 0;
             }
 
-            const newSub = subCount > prevSub ? subCount - prevSub : 0;
-            const newDub = dubCount > prevDub ? dubCount - prevDub : 0;
+            // Compare episode NUMBERS, not array lengths: providers can reorder
+            // or drop entries, which used to read as phantom new episodes.
+            const newSub = latestSub > prevSub ? latestSub - prevSub : 0;
+            const newDub = latestDub > prevDub ? latestDub - prevDub : 0;
 
-            // Link to the latest available episode, not the first "new" one —
-            // otherwise a show that went from 0 → N available reads as ep 1.
-            const latestSub = latestEpisode(subEps);
-            const latestDub = latestEpisode(dubEps);
+            // A failed upstream lookup can cache 0/0; the next good response
+            // must reseed silently instead of looking like a huge new drop.
+            const reseed = prev !== undefined && prevSub === 0 && prevDub === 0;
+            // A jump this big means the cache was stale/reseeded (or the
+            // provider changed shape), not 25 episodes in one 5-minute poll.
+            if (reseed || newSub > 25 || newDub > 25) {
+              setEpCache(item.id, { sub: latestSub, dub: latestDub });
+              continue;
+            }
 
             if (prev !== undefined && (newSub > 0 || newDub > 0)) {
               const subEp = newSub > 0 ? latestSub : 0;
@@ -106,7 +118,7 @@ export default function EpisodeNotifier() {
               }
 
               addNotification({
-                id: `${item.id}-${subCount + dubCount}`,
+                id: `${item.id}-${latestSub}-${latestDub}`,
                 title,
                 body: `New: ${parts.join(", ")}`,
                 thumbnail: item.thumbnail,
@@ -119,7 +131,7 @@ export default function EpisodeNotifier() {
                 episodeLabel: notifyEp > 0 ? `Ep ${notifyEp}` : undefined,
               });
             }
-            setEpCache(item.id, { sub: subCount, dub: dubCount });
+            setEpCache(item.id, { sub: latestSub, dub: latestDub });
           } catch { /* skip */ }
           await new Promise((r) => setTimeout(r, 500));
         }
