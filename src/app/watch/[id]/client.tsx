@@ -586,11 +586,14 @@ function WatchContent() {
     try {
       const filename = `${id}-ep${ep}-${mode}.mp4`;
       const command = streamUrl.includes("m3u8") ? "download_hls" : "download_offline";
-      const path = await invoke<string>(command, { url: streamUrl, filename });
+      // Let the user pick where the file lands; cancelling the dialog aborts.
+      const destination = await invoke<string | null>("pick_save_location", { filename });
+      if (!destination) return;
+      const path = await invoke<string>(command, { url: streamUrl, filename, destination });
       const list: unknown[] = JSON.parse(localStorage.getItem("offline-downloads") || "[]");
       list.unshift({ id, ep, mode, path, title: showInfo?.name || titleParam_url || "", timestamp: Date.now() });
       localStorage.setItem("offline-downloads", JSON.stringify(list.slice(0, 100)));
-      toast("Saved to Downloads", "success");
+      toast("Saved offline", "success");
     } catch (error) {
       toast(`Download failed: ${String(error)}`);
     }

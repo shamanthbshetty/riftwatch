@@ -282,6 +282,22 @@ fn downloads_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(dir)
 }
 
+/// Ask the user where to save an episode. Returns None when cancelled.
+#[tauri::command]
+async fn pick_save_location(app: AppHandle, filename: String) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Save episode")
+        .set_file_name(&filename)
+        .add_filter("Video", &["mp4"])
+        .save_file(move |path| {
+            let _ = tx.send(path.and_then(|p| p.into_path().ok())
+                .map(|p| p.to_string_lossy().to_string()));
+        });
+    rx.recv().ok().flatten()
+}
+
 fn absolute_url(base: &str, reference: &str) -> Result<String, String> {
     let parsed = reqwest::Url::parse(base).map_err(|e| e.to_string())?;
     parsed
@@ -292,11 +308,22 @@ fn absolute_url(base: &str, reference: &str) -> Result<String, String> {
 
 /// Save a direct media stream (MP4) to the per-user downloads folder.
 #[tauri::command]
-async fn download_offline(app: AppHandle, url: String, filename: String) -> Result<String, String> {
+async fn download_offline(
+    app: AppHandle,
+    url: String,
+    filename: String,
+    destination: Option<String>,
+) -> Result<String, String> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
 
-    let path = downloads_dir(&app)?.join(safe_download_name(&filename));
+    let path = match destination {
+        Some(p) => std::path::PathBuf::from(p),
+        None => downloads_dir(&app)?.join(safe_download_name(&filename)),
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     let response = reqwest::get(&url).await.map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("download failed: {}", response.status()));
@@ -315,10 +342,28 @@ async fn download_offline(app: AppHandle, url: String, filename: String) -> Resu
 /// fetch every segment next to a rewritten local playlist. Encrypted streams
 /// are rejected rather than producing a broken offline copy.
 #[tauri::command]
-async fn download_hls(app: AppHandle, url: String, filename: String) -> Result<String, String> {
+async fn download_hls(
+    app: AppHandle,
+    url: String,
+    filename: String,
+    destination: Option<String>,
+) -> Result<String, String> {
     let safe = safe_download_name(&filename);
-    let base = safe.strip_suffix(".mp4").unwrap_or(&safe).to_string();
-    let root = downloads_dir(&app)?;
+    let (root, base) = match destination {
+        Some(p) => {
+            let chosen = std::path::PathBuf::from(p);
+            let base = chosen
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| safe.trim_end_matches(".mp4").to_string());
+            let dir = chosen.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
+            (dir, base)
+        }
+        None => (
+            downloads_dir(&app)?,
+            safe.strip_suffix(".mp4").unwrap_or(&safe).to_string(),
+        ),
+    };
     let segment_dir = root.join(&base);
     std::fs::create_dir_all(&segment_dir).map_err(|e| e.to_string())?;
     let playlist_path = root.join(format!("{base}.m3u8"));
@@ -482,7 +527,8 @@ pub fn run() {
             reset_window,
             open_external,
             download_offline,
-            download_hls
+            download_hls,
+            pick_save_location
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
