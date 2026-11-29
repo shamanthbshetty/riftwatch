@@ -29,6 +29,10 @@ jobs:
         run: |
           set -euo pipefail
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id 2>/dev/null || true)
+          # gh writes error JSON to stdout on 404 — only accept a numeric id.
+          case "$existing" in
+            ''|*[!0-9]*) existing= ;;
+          esac
           if [ -n "$existing" ]; then
             echo "id=$existing" >> "$GITHUB_OUTPUT"
           else
