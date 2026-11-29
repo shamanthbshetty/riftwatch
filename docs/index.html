@@ -82,9 +82,10 @@
     h1{font-size:clamp(36px,4.6vw,56px);line-height:1.08}
     .lede{color:var(--soft);font-size:17px;margin:22px 0 28px;max-width:46ch}
     .actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-    .btn{display:inline-block;background:var(--accent);color:#fff;padding:12px 20px;border-radius:7px;font-size:14px;font-weight:700}
+    .btn{display:inline-block;background:var(--accent);color:#fff;padding:12px 20px;border:0;border-radius:7px;font:700 14px/1.4 inherit;cursor:pointer}
     .btn:hover{background:#c41d40}
-    .quiet{font-size:14px;color:var(--soft);border-bottom:1px solid #3a3a42;padding-bottom:2px}
+    .quiet{font-size:14px;color:var(--soft);border:0;border-bottom:1px solid #3a3a42;padding:0 0 2px;background:none;cursor:pointer;font-family:inherit}
+    button.get{background:none;border:0;border-bottom:1px solid var(--accent);color:var(--accent);font:400 14px/1.4 inherit;cursor:pointer;padding:0 0 2px}
     .note{color:var(--soft);font-size:13px;margin-top:22px}
 
     .frame{border:1px solid #33333b;border-radius:9px;overflow:hidden;background:var(--surface);border-top:3px solid var(--accent)}
@@ -124,7 +125,7 @@
         <a href="#questions">Questions</a>
         <a href="https://github.com/shamanthbshetty/riftwatch">Source</a>
       </nav>
-      <a class="get" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Get the app</a>
+      <button class="get" data-download="auto">Get the app</button>
     </div>
   </header>
 
@@ -135,7 +136,7 @@
           <h1>Anime and movies, on your desktop.</h1>
           <p class="lede">RiftWatch is a free app for anime, films and TV on Windows, macOS and Linux. Watch in sub or dub, follow the weekly airing schedule, save episodes for later and keep everything on your machine.</p>
           <div class="actions">
-            <a class="btn" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download RiftWatch</a>
+            <button class="btn" data-download="auto">Download RiftWatch</button>
             <a class="quiet" href="#screens">See the screenshots</a>
           </div>
           <p class="note">Windows, macOS and Linux. No account. No ads. MIT licensed.</p>
@@ -149,9 +150,9 @@
     <section id="download">
       <div class="wrap">
         <h2>Get the right build</h2>
-        <div class="feature"><h3>Windows</h3><p>Download <code>RiftWatch_0.3.4_x64-setup.exe</code> or the <code>.msi</code> from the latest release.</p></div>
-        <div class="feature"><h3>macOS</h3><p>Use <code>_x64.dmg</code> on Intel Macs and <code>_aarch64.dmg</code> on Apple Silicon. The builds are unsigned unless notarization is configured, so you may need to right-click → Open the first time.</p></div>
-        <div class="feature"><h3>Linux</h3><p>Grab the <code>.AppImage</code> (portable) or <code>.deb</code> for Debian-based systems. An <code>.rpm</code> is available too.</p></div>
+        <div class="feature"><h3>Windows</h3><p>The NSIS installer or MSI are attached to the latest release.</p><p><button class="quiet" data-download="windows">Download for Windows</button></p></div>
+        <div class="feature"><h3>macOS</h3><p>Use the x64 build on Intel Macs and the aarch64 build on Apple Silicon. Builds are unsigned unless notarization is configured, so you may need to right-click → Open the first time.</p><p><button class="quiet" data-download="mac-x64">Download for Intel</button> &nbsp; <button class="quiet" data-download="mac-arm">Download for Apple Silicon</button></p></div>
+        <div class="feature"><h3>Linux</h3><p>The AppImage is portable. A <code>.deb</code> and <code>.rpm</code> are available in the release too.</p><p><button class="quiet" data-download="linux">Download AppImage</button></p></div>
         <p class="note">All builds are attached to the <a class="quiet" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">latest GitHub release</a>.</p>
       </div>
     </section>
@@ -188,12 +189,62 @@
 
     <div class="wrap close">
       <p>Pick the installer for your system on GitHub Releases. RiftWatch checks for signed updates when you open it.</p>
-      <a class="btn" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download RiftWatch</a>
+      <button class="btn" data-download="auto">Download RiftWatch</button>
     </div>
   </main>
 
   <footer>
     <div class="wrap">By <a href="https://github.com/shamanthbshetty">Shamanth B Shetty</a>. <a href="https://github.com/shamanthbshetty/riftwatch">Source</a>. <a href="https://github.com/shamanthbshetty/riftwatch/releases">Releases</a>.</div>
   </footer>
+
+  <script>
+    (function () {
+      var API = 'https://api.github.com/repos/shamanthbshetty/riftwatch/releases/latest';
+      var FALLBACK = 'https://github.com/shamanthbshetty/riftwatch/releases/latest';
+
+      function currentPlatform() {
+        var ua = navigator.userAgent || '';
+        var arch = (navigator.userAgentData && navigator.userAgentData.architecture) || '';
+        if (/Windows/i.test(ua)) return 'windows';
+        if (/Mac/i.test(ua)) {
+          return /arm|aarch64/i.test(ua) || /arm/i.test(arch) ? 'mac-arm' : 'mac-x64';
+        }
+        if (/Linux|X11/i.test(ua)) return 'linux';
+        return '';
+      }
+
+      function matches(platform, url) {
+        var name = decodeURIComponent(url.split('/').pop());
+        if (platform === 'windows') return /-setup\.exe$/i.test(name);
+        if (platform === 'mac-arm') return /_aarch64\.dmg$/i.test(name);
+        if (platform === 'mac-x64') return /_x64\.dmg$/i.test(name);
+        if (platform === 'linux') return /_amd64\.AppImage$/i.test(name);
+        return false;
+      }
+
+      function download(platform) {
+        if (!platform) {
+          window.location.href = FALLBACK;
+          return;
+        }
+        fetch(API)
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (release) {
+            var assets = (release.assets || []).map(function (a) { return a.browser_download_url; });
+            var url = assets.filter(function (u) { return matches(platform, u); })[0];
+            window.location.href = url || FALLBACK;
+          })
+          .catch(function () { window.location.href = FALLBACK; });
+      }
+
+      Array.prototype.forEach.call(document.querySelectorAll('[data-download]'), function (el) {
+        el.addEventListener('click', function (e) {
+          e.preventDefault();
+          var requested = el.getAttribute('data-download');
+          download(requested === 'auto' ? currentPlatform() : requested);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
