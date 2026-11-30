@@ -1193,6 +1193,36 @@ pub async fn browse_anime(
     Ok((items, has_more))
 }
 
+/// New series whose AniList start date falls in a window. Airing schedules
+/// only carry entries with exact times, so this fills out the upcoming rail.
+const UPCOMING_MEDIA_QUERY: &str = "query($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, startDate_greater: $start, startDate_lesser: $end, sort: START_DATE) { idMal title { romaji english } coverImage { large } averageScore genres startDate { year month day } } } }";
+
+pub async fn upcoming_media(client: &reqwest::Client, start: i64, end: i64) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut page = 1;
+    while page <= 5 {
+        let result = anilist_post(
+            client,
+            UPCOMING_MEDIA_QUERY,
+            &json!({ "start": start, "end": end, "page": page }),
+            Duration::from_secs(10),
+        )
+        .await;
+        let j = match result {
+            Ok(j) => j,
+            Err(_) => break,
+        };
+        let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+        out.extend(media);
+        let more = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+        if !more {
+            break;
+        }
+        page += 1;
+    }
+    out
+}
+
 /// Top anime for a time-window-ish view. `TRENDING_DESC` is effectively the
 /// last 48h, `POPULARITY_DESC` the current week, `SCORE_DESC` the all-time
 /// best — the closest AniList offers to AniKoto's Day/Week/Month lists.

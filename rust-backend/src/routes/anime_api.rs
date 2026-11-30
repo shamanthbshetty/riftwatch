@@ -420,7 +420,38 @@ async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
 static UPCOMING_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
     LazyLock::new(|| Mutex::new(None));
 async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
-    cached_airing_window(state, &UPCOMING_CACHE, 0, 14).await
+    let mut rows = cached_airing_window(state, &UPCOMING_CACHE, 0, 14).await?;
+    let now = Utc::now();
+    let start = (now + chrono::Duration::days(1)).format("%Y%m%d").to_string().parse::<i64>().unwrap_or(0);
+    let end = (now + chrono::Duration::days(14)).format("%Y%m%d").to_string().parse::<i64>().unwrap_or(0);
+    if start > 0 && end > 0 {
+        for m in anilist::upcoming_media(&state.http, start, end).await {
+            let (y, mo, d) = (
+                m["startDate"]["year"].as_i64().unwrap_or(0),
+                m["startDate"]["month"].as_u64().unwrap_or(0) as u32,
+                m["startDate"]["day"].as_u64().unwrap_or(0) as u32,
+            );
+            if y <= 0 || mo == 0 || d == 0 {
+                continue;
+            }
+            let ts = Utc.with_ymd_and_hms(y as i32, mo, d, 9, 0, 0)
+                .single()
+                .map(|dt| dt.timestamp())
+                .unwrap_or_else(|| now.timestamp() + 3600);
+            rows.push(json!({
+                "airingAt": ts.max(now.timestamp() + 60),
+                "episode": 1,
+                "media": {
+                    "idMal": m["idMal"],
+                    "title": m["title"],
+                    "coverImage": m["coverImage"],
+                    "averageScore": m["averageScore"],
+                    "genres": m["genres"],
+                },
+            }));
+        }
+    }
+    Ok(rows)
 }
 
 pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
