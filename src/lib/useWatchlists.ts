@@ -12,6 +12,7 @@ import {
   getNotificationsSnapshot,
   getMovieNotificationsSnapshot,
   getThemeSnapshot,
+  getTitleLangSnapshot,
   getResumeForShowSnapshot,
   getResumeForMovieSnapshot,
   getMovieSeasonWatchedSnapshot,
@@ -180,4 +181,10 @@ export function useTheme() {
   const theme = useSyncExternalStore(subscribeStore, getThemeSnapshot, () => DARK);
   const toggle = useCallback(() => persistTheme(theme === "dark" ? "light" : "dark"), [theme]);
   return { theme, toggleTheme: toggle };
+}
+
+/** Persisted anime title language (English or romaji). */
+export function useTitleLang() {
+  const lang = useSyncExternalStore(subscribeStore, getTitleLangSnapshot, () => "en" as const);
+  return lang;
 }

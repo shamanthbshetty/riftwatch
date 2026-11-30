@@ -16,6 +16,7 @@ interface PopularItem {
   _id: string;
   name: string;
   englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   malId?: string;
   availableEpisodes: { sub: number; dub: number };
@@ -67,6 +68,7 @@ export default function MostPopular() {
               id={s._id}
               title={s.name}
               englishName={s.englishName}
+              romajiName={s.romajiName}
               thumbnail={s.thumbnail}
               sub={s.availableEpisodes?.sub}
               dub={s.availableEpisodes?.dub}

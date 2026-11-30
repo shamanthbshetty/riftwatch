@@ -9,10 +9,11 @@ import {
   markAllRead, markNotificationRead, removeNotification,
   markAllMovieRead, markMovieNotificationRead, removeMovieNotification,
   refreshStore,
+  setTitleLang,
   storeSignature,
   type AppNotification,
 } from "@/lib/storage";
-import { useNotifications, useTheme } from "@/lib/useWatchlists";
+import { useNotifications, useTheme, useTitleLang } from "@/lib/useWatchlists";
 import type { SearchResult } from "@/lib/allanime";
 import type { MovieResult } from "@/lib/movies";
 
@@ -40,6 +41,7 @@ export default function Nav() {
   const router = useRouter();
   const tab = searchParams.get("tab") ?? (pathname.startsWith("/movies") ? "movies" : "anime");
   const isMovies = tab === "movies";
+  const titleLang = useTitleLang();
 
   // Notification state (read straight from the store, so it stays in sync)
   const { notifs, unread } = useNotifications(isMovies);
@@ -431,6 +433,24 @@ export default function Nav() {
                 </div>
               )}
             </div>
+
+            {/* Anime title language — English or romaji. Hidden on movies. */}
+            {!isMovies && (
+              <div className="max-[499px]:hidden flex items-center rounded-full border border-border bg-surface p-0.5 text-2xs font-bold">
+                {(["en", "jp"] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    onClick={() => setTitleLang(lang)}
+                    className={`rounded-full px-2 py-1 transition-colors ${
+                      titleLang === lang ? "bg-accent text-white" : "text-text-muted hover:text-foreground"
+                    }`}
+                    title={lang === "en" ? "English titles" : "Romaji titles"}
+                  >
+                    {lang.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Theme toggle */}
             <button onClick={toggleTheme} className="max-[499px]:hidden p-2 rounded-full text-text-muted hover:text-foreground hover:bg-surface-hover transition-colors btn-tap" title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>

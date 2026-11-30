@@ -988,3 +988,17 @@ export function setTheme(theme: "dark" | "light") {
 }
 
 export const getThemeSnapshot = (): "dark" | "light" => cachedSnapshot("theme", getTheme);
+
+// Anime title language: English or romaji. Japanese script is never used.
+export function getTitleLang(): "en" | "jp" {
+  if (typeof window === "undefined") return "en";
+  return localStorage.getItem("title-lang") === "jp" ? "jp" : "en";
+}
+
+export function setTitleLang(lang: "en" | "jp") {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("title-lang", lang);
+  invalidate("title-lang");
+}
+
+export const getTitleLangSnapshot = (): "en" | "jp" => cachedSnapshot("title-lang", getTitleLang);

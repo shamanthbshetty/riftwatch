@@ -673,6 +673,7 @@ pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRa
             "_id": mal_id.to_string(),
             "name": title,
             "englishName": english,
+            "romajiName": media["title"]["romaji"].as_str().unwrap_or(""),
             "thumbnail": media["coverImage"]["large"].as_str().unwrap_or(""),
             "score": score_or_null(&media["averageScore"]),
             "episode": s["episode"].as_i64().unwrap_or(0),

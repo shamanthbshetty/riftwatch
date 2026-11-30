@@ -1,11 +1,13 @@
 "use client";
 
 import MediaCard from "./MediaCard";
+import { useTitleLang } from "@/lib/useWatchlists";
 
 interface AnimeCardProps {
   id: string;
   title: string;
   englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   sub?: number;
   dub?: number;
@@ -22,6 +24,7 @@ export default function AnimeCard({
   id,
   title,
   englishName,
+  romajiName,
   thumbnail,
   sub,
   dub,
@@ -33,7 +36,8 @@ export default function AnimeCard({
   actions,
   className,
 }: AnimeCardProps) {
-  const label = englishName || title;
+  const titleLang = useTitleLang();
+  const label = titleLang === "jp" ? (romajiName || title) : (englishName || title);
   const eps = Math.max(sub ?? 0, dub ?? 0);
   const upcoming = status === "NOT_YET_RELEASED";
   const meta: string[] = [];

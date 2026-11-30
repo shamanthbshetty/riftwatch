@@ -14,7 +14,7 @@ import SectionHeader from "@/components/SectionHeader";
 import EmptyState from "@/components/Skeleton";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
 import { addToWatchlist, removeFromWatchlist, setWatchlistStatus, addToHistory, formatMediaTime, type WatchStatus } from "@/lib/storage";
-import { useWatchlistItems, useAllHistory, useShowResume, useWatchedUpTo } from "@/lib/useWatchlists";
+import { useWatchlistItems, useAllHistory, useShowResume, useWatchedUpTo, useTitleLang } from "@/lib/useWatchlists";
 import { showRefMatches } from "@/lib/show-match";
 import { sameShow } from "@/lib/show-id";
 import { useToast } from "@/lib/toast";
@@ -70,7 +70,7 @@ export default function AnimeDetailPage() {
   const router = useRouter();
   const pathname = usePathname();
   const [mode, setMode] = useState<"sub" | "dub">("sub");
-  const [titleLang, setTitleLang] = useState<"en" | "jp">("en");
+  const titleLang = useTitleLang();
   const [retryKey, setRetryKey] = useState(0);
   const watchlist = useWatchlistItems();
   const history = useAllHistory();
@@ -343,9 +343,10 @@ export default function AnimeDetailPage() {
   const dubCount = (show.availableEpisodesDetail?.dub ?? []).length;
 
   const firstEp = episodes[0] ?? 1;
-  const jpTitle = show.nativeName || show.romajiName || "";
+  // "JP" means romaji, never Japanese script.
+  const romajiTitle = show.romajiName || show.nativeName || "";
   const displayTitle = titleLang === "jp"
-    ? (jpTitle || show.englishName || show.name)
+    ? (romajiTitle || show.englishName || show.name)
     : (show.englishName || show.name);
 
   // Only honour the saved position when that episode still exists in its own
@@ -367,25 +368,7 @@ export default function AnimeDetailPage() {
             {show.thumbnail && <Image src={show.thumbnail} alt={show.name} fill className="object-cover" unoptimized />}
           </div>
           <div className="flex-1 space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{displayTitle}</h1>
-              {jpTitle && (
-                <div className="flex rounded-control border border-border bg-surface p-0.5 text-2xs font-semibold">
-                  <button
-                    onClick={() => setTitleLang("en")}
-                    className={`rounded px-2 py-0.5 transition-colors ${titleLang === "en" ? "bg-accent text-white" : "text-text-muted hover:text-foreground"}`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    onClick={() => setTitleLang("jp")}
-                    className={`rounded px-2 py-0.5 transition-colors ${titleLang === "jp" ? "bg-accent text-white" : "text-text-muted hover:text-foreground"}`}
-                  >
-                    JP
-                  </button>
-                </div>
-              )}
-            </div>
+            <h1 className="text-2xl md:text-3xl font-bold leading-tight">{displayTitle}</h1>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {show.score > 0 && (
                 <span className="bg-badge-sub/20 text-badge-sub px-2 py-0.5 rounded text-xs font-semibold">

@@ -11,6 +11,7 @@ interface AiringItem {
   _id: string;
   name: string;
   englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   score?: number | null;
   episode: number;
@@ -69,6 +70,7 @@ export default function AiringRail() {
             id={item._id}
             title={item.name}
             englishName={item.englishName}
+            romajiName={item.romajiName}
             thumbnail={item.thumbnail}
             score={item.score ?? null}
             episode={item.episode > 0 ? item.episode : undefined}

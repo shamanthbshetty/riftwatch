@@ -17,6 +17,7 @@ interface TopRatedItem {
   malId: string;
   title: string;
   englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   score: number | null;
   genres: string[];
@@ -68,6 +69,7 @@ export default function TopRated() {
               id={a._id || a.malId}
               title={a.title}
               englishName={a.englishName}
+              romajiName={a.romajiName}
               thumbnail={a.thumbnail}
               score={a.score}
               meta={a.genres?.length ? [a.genres.slice(0, 2).join(" · ")] : []}

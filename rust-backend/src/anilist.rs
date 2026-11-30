@@ -890,6 +890,10 @@ fn map_ani_media(m: &Value) -> Value {
     if let Some(en) = english {
         o.insert("englishName".into(), json!(en));
     }
+    let romaji = m["title"]["romaji"].as_str().filter(|s| !s.is_empty());
+    if let Some(r) = romaji {
+        o.insert("romajiName".into(), json!(r));
+    }
     o.insert(
         "malId".into(),
         json!(m["idMal"]
@@ -1005,6 +1009,7 @@ fn top_row(a: &Value) -> Value {
         "malId": a["idMal"].as_i64().filter(|v| *v != 0).map(|v| v.to_string()).unwrap_or_default(),
         "title": a["title"]["romaji"].as_str().unwrap_or(""),
         "englishName": a["title"]["english"].as_str().unwrap_or(""),
+        "romajiName": a["title"]["romaji"].as_str().unwrap_or(""),
         "thumbnail": a["coverImage"]["large"].as_str().unwrap_or(""),
         "score": score_of(&a["averageScore"]),
         "genres": a["genres"].as_array().cloned().unwrap_or_default(),
