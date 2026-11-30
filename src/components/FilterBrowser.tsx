@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AnimeCard from "./AnimeCard";
 import EmptyState, { CardGridSkeleton } from "./Skeleton";
+import { useWatchlistItems, useTitleLang } from "@/lib/useWatchlists";
+import { setTitleLang } from "@/lib/storage";
 
 interface BrowseItem {
   _id: string;
   name: string;
   englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   score?: number | null;
   status?: string;
-  format?: string;
+  malId?: string;
   genres?: string[];
-  episodes?: number | null;
+  format?: string;
   year?: number;
 }
 
@@ -24,57 +27,50 @@ interface BrowseResponse {
   page: number;
 }
 
-const GENRES = [
+type Option = { value: string; label: string };
+
+const GENRES: Option[] = [
   "Action", "Action & Adventure", "Adventure", "Animation", "Award Winning", "Boys Love",
   "Comedy", "Drama", "Ecchi", "Fantasy", "Girls Love", "Gourmet", "Harem", "Historical",
   "Horror", "Isekai", "Josei", "Magic", "Martial Arts", "Mecha", "Military", "Music",
   "Mystery", "Psychological", "Romance", "Samurai", "School", "Sci-Fi", "Seinen", "Shoujo",
   "Shounen", "Slice of Life", "Space", "Sports", "Super Power", "Supernatural", "Suspense",
   "Thriller", "Vampire",
-];
+].map((g) => ({ value: g, label: g }));
 
-const SEASONS = [
-  { label: "Winter", value: "WINTER" },
-  { label: "Spring", value: "SPRING" },
-  { label: "Summer", value: "SUMMER" },
-  { label: "Fall", value: "FALL" },
+const SEASONS: Option[] = [
+  { value: "WINTER", label: "Winter" },
+  { value: "SPRING", label: "Spring" },
+  { value: "SUMMER", label: "Summer" },
+  { value: "FALL", label: "Fall" },
 ];
-
-const FORMATS = [
-  { label: "TV", value: "TV" },
-  { label: "TV Short", value: "TV_SHORT" },
-  { label: "Movie", value: "MOVIE" },
-  { label: "ONA", value: "ONA" },
-  { label: "OVA", value: "OVA" },
-  { label: "Special", value: "SPECIAL" },
+const FORMATS: Option[] = [
+  { value: "TV", label: "TV" }, { value: "TV_SHORT", label: "TV Short" },
+  { value: "MOVIE", label: "Movie" }, { value: "ONA", label: "ONA" },
+  { value: "OVA", label: "OVA" }, { value: "SPECIAL", label: "Special" },
 ];
-
-const STATUSES = [
-  { label: "Airing", value: "RELEASING" },
-  { label: "Finished", value: "FINISHED" },
-  { label: "Upcoming", value: "NOT_YET_RELEASED" },
+const STATUSES: Option[] = [
+  { value: "RELEASING", label: "Airing" }, { value: "FINISHED", label: "Finished" },
+  { value: "NOT_YET_RELEASED", label: "Upcoming" },
 ];
-
-const SOURCES = [
-  { label: "Manga", value: "MANGA" },
-  { label: "Original", value: "ORIGINAL" },
-  { label: "Light Novel", value: "LIGHT_NOVEL" },
-  { label: "Visual Novel", value: "VISUAL_NOVEL" },
-  { label: "Video Game", value: "VIDEO_GAME" },
-  { label: "Web Novel", value: "WEB_NOVEL" },
-  { label: "Other", value: "OTHER" },
+const SOURCES: Option[] = [
+  { value: "MANGA", label: "Manga" }, { value: "ORIGINAL", label: "Original" },
+  { value: "LIGHT_NOVEL", label: "Light Novel" }, { value: "VISUAL_NOVEL", label: "Visual Novel" },
+  { value: "VIDEO_GAME", label: "Video Game" }, { value: "WEB_NOVEL", label: "Web Novel" },
+  { value: "OTHER", label: "Other" },
 ];
-
-const SORTS = [
-  { label: "Popular", value: "POPULARITY_DESC" },
-  { label: "Trending", value: "TRENDING_DESC" },
-  { label: "Score", value: "SCORE_DESC" },
-  { label: "Newest", value: "START_DATE_DESC" },
-  { label: "A–Z", value: "TITLE_ROMAJI" },
-  { label: "Most episodes", value: "EPISODES_DESC" },
+const RATINGS: Option[] = [6, 7, 8, 9].map((r) => ({ value: String(r), label: `${r}+ / 10` }));
+const SORTS: Option[] = [
+  { value: "POPULARITY_DESC", label: "Popularity" },
+  { value: "TRENDING_DESC", label: "Trending" },
+  { value: "SCORE_DESC", label: "Score" },
+  { value: "START_DATE_DESC", label: "Newest" },
+  { value: "TITLE_ROMAJI", label: "A–Z" },
+  { value: "EPISODES_DESC", label: "Most episodes" },
 ];
-
-const YEARS = Array.from({ length: 25 }, (_, i) => String(2026 - i));
+const YEARS: Option[] = Array.from({ length: 27 }, (_, i) => ({
+  value: String(2026 - i), label: String(2026 - i),
+}));
 
 type Draft = {
   genres: string[];
@@ -87,11 +83,12 @@ type Draft = {
   minEpisodes: string;
   maxEpisodes: string;
   sort: string;
+  excludeList: boolean;
 };
 
 const EMPTY_DRAFT: Draft = {
   genres: [], season: "", year: "", formats: [], status: "", sources: [],
-  rating: "", minEpisodes: "", maxEpisodes: "", sort: "POPULARITY_DESC",
+  rating: "", minEpisodes: "", maxEpisodes: "", sort: "POPULARITY_DESC", excludeList: false,
 };
 
 function draftFromParams(p: URLSearchParams): Draft {
@@ -106,6 +103,7 @@ function draftFromParams(p: URLSearchParams): Draft {
     minEpisodes: p.get("minEpisodes") ?? "",
     maxEpisodes: p.get("maxEpisodes") ?? "",
     sort: p.get("sort") ?? "POPULARITY_DESC",
+    excludeList: p.get("excludeList") === "1",
   };
 }
 
@@ -121,29 +119,145 @@ function paramsFromDraft(d: Draft): URLSearchParams {
   if (d.minEpisodes) p.set("minEpisodes", d.minEpisodes);
   if (d.maxEpisodes) p.set("maxEpisodes", d.maxEpisodes);
   if (d.sort) p.set("sort", d.sort);
+  if (d.excludeList) p.set("excludeList", "1");
   return p;
 }
 
-function Chip({
-  label, active, onClick,
-}: { label: string; active: boolean; onClick: () => void }) {
+/** Custom-styled dropdown — no native <select>. */
+function Dropdown({
+  label, options, value, onChange, multiple = false, search = false, width = "w-44",
+}: {
+  label: string;
+  options: Option[];
+  value: string | string[];
+  onChange: (v: string | string[]) => void;
+  multiple?: boolean;
+  search?: boolean;
+  width?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  const shown = filter ? options.filter((o) => o.label.toLowerCase().includes(filter.toLowerCase())) : options;
+  const current = Array.isArray(value) ? value : [value];
+  const summary = Array.isArray(value)
+    ? (value.length ? `${options.find((o) => o.value === value[0])?.label ?? value[0]}${value.length > 1 ? ` +${value.length - 1}` : ""}` : label)
+    : (options.find((o) => o.value === value)?.label ?? label);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-chip border px-2.5 py-1 text-xs transition-colors ${
-        active
-          ? "border-accent bg-accent/15 text-foreground"
-          : "border-border bg-surface text-text-muted hover:border-accent/40 hover:text-foreground"
-      }`}
-    >
-      {label}
-    </button>
+    <div ref={ref} className={`relative ${width}`}>
+      <button
+        type="button"
+        onClick={() => { setOpen((v) => !v); setFilter(""); }}
+        className={`w-full flex items-center justify-between gap-2 rounded-md bg-surface border px-3 py-2.5 text-xs font-medium transition-colors ${
+          current.length && !(current.length === 1 && !current[0])
+            ? "border-accent/60 text-foreground"
+            : "border-border text-text-muted hover:border-accent/40"
+        }`}
+      >
+        <span className="truncate">{summary}</span>
+        <svg className="w-3.5 h-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="absolute z-40 mt-1 w-full min-w-[180px] rounded-md border border-border bg-surface shadow-2xl">
+          {search && (
+            <div className="p-1.5 border-b border-border">
+              <input
+                autoFocus
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Search..."
+                className="w-full rounded bg-background border border-border px-2 py-1.5 text-xs text-foreground placeholder:text-text-secondary focus:border-accent/50 focus:outline-none"
+              />
+            </div>
+          )}
+          <div className="max-h-64 overflow-y-auto p-1">
+            {shown.length === 0 && <p className="px-2 py-3 text-xs text-text-secondary">No matches</p>}
+            {shown.map((o) => {
+              const active = current.includes(o.value);
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => {
+                    if (multiple) {
+                      const next = active ? current.filter((v) => v !== o.value) : [...current, o.value];
+                      onChange(next);
+                    } else {
+                      onChange(active ? "" : o.value);
+                      setOpen(false);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                    active ? "bg-accent/15 text-foreground" : "text-text-muted hover:bg-surface-hover hover:text-foreground"
+                  }`}
+                >
+                  <span className="truncate">{o.label}</span>
+                  {active && <span className="text-accent">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
-function toggle(list: string[], value: string): string[] {
-  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+function EpisodeRange({ draft, setDraft }: {
+  draft: Draft;
+  setDraft: (f: (d: Draft) => Draft) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  const active = Boolean(draft.minEpisodes || draft.maxEpisodes);
+  return (
+    <div ref={ref} className="relative w-36">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`w-full flex items-center justify-between gap-2 rounded-md bg-surface border px-3 py-2.5 text-xs font-medium ${
+          active ? "border-accent/60 text-foreground" : "border-border text-text-muted hover:border-accent/40"
+        }`}
+      >
+        <span className="truncate">{active ? `${draft.minEpisodes || "0"}–${draft.maxEpisodes || "∞"}` : "Episode range"}</span>
+        <svg className="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="absolute z-40 mt-1 w-52 rounded-md border border-border bg-surface p-3 shadow-2xl">
+          <div className="flex items-center gap-2">
+            <input
+              type="number" min={0} value={draft.minEpisodes} placeholder="Min"
+              onChange={(e) => setDraft((d) => ({ ...d, minEpisodes: e.target.value }))}
+              className="w-full rounded bg-background border border-border px-2 py-1.5 text-xs text-foreground placeholder:text-text-secondary focus:border-accent/50 focus:outline-none"
+            />
+            <span className="text-text-secondary text-xs">–</span>
+            <input
+              type="number" min={0} value={draft.maxEpisodes} placeholder="Max"
+              onChange={(e) => setDraft((d) => ({ ...d, maxEpisodes: e.target.value }))}
+              className="w-full rounded bg-background border border-border px-2 py-1.5 text-xs text-foreground placeholder:text-text-secondary focus:border-accent/50 focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function FilterBrowser() {
@@ -151,12 +265,16 @@ export default function FilterBrowser() {
   const searchParams = useSearchParams();
   const query = searchParams.toString();
   const searchTerm = searchParams.get("q") ?? "";
+  const [searchDraft, setSearchDraft] = useState(searchTerm);
   const [draft, setDraft] = useState<Draft>(() => draftFromParams(new URLSearchParams(query)));
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [columns, setColumns] = useState(3);
+  const watchlist = useWatchlistItems();
+  const titleLang = useTitleLang();
 
   useEffect(() => {
     let cancelled = false;
@@ -173,21 +291,19 @@ export default function FilterBrowser() {
     return () => { cancelled = true; };
   }, [query]);
 
+  const visible = useMemo(() => {
+    if (!draft.excludeList || !items) return items ?? [];
+    const ids = new Set(watchlist.map((w) => w.malId || w.id));
+    return items.filter((i) => !ids.has(i.malId || "") && !ids.has(i._id));
+  }, [items, draft.excludeList, watchlist]);
+
   function apply() {
     const p = paramsFromDraft(draft);
-    if (searchTerm) p.set("q", searchTerm);
+    if (searchDraft.trim()) p.set("q", searchDraft.trim());
     setItems(null);
     setPage(1);
     setFailed(false);
     router.replace(`/browse/filter${p.toString() ? `?${p.toString()}` : ""}`);
-  }
-
-  function clear() {
-    setDraft(EMPTY_DRAFT);
-    setItems(null);
-    setPage(1);
-    setFailed(false);
-    router.replace(searchTerm ? `/browse/filter?q=${encodeURIComponent(searchTerm)}` : "/browse/filter");
   }
 
   function loadMore() {
@@ -209,151 +325,118 @@ export default function FilterBrowser() {
 
   return (
     <div className="max-w-7xl mx-auto page-top pb-6 space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-xl font-semibold">Browse &amp; Filter</h1>
-        <p className="text-xs text-text-secondary">
-          {searchTerm
-            ? `Narrow results for “${searchTerm}” by genre, season, type, status and more.`
-            : "Narrow the catalogue by genre, season, type, status and more."}
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight">Browse &amp; Filter</h1>
 
-      <div className="rounded-xl border border-border/50 bg-surface p-4 space-y-4">
-        <div className="space-y-2">
-          <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Genre</p>
-          <div className="flex flex-wrap gap-1.5">
-            {GENRES.map((g) => (
-              <Chip
-                key={g}
-                label={g}
-                active={draft.genres.includes(g)}
-                onClick={() => setDraft((d) => ({ ...d, genres: toggle(d.genres, g) }))}
-              />
-            ))}
-          </div>
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2 items-center">
+          <input
+            value={searchDraft}
+            onChange={(e) => setSearchDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
+            placeholder="Search..."
+            className="w-44 rounded-md bg-surface border border-border px-3 py-2.5 text-xs text-foreground placeholder:text-text-secondary focus:border-accent/50 focus:outline-none"
+          />
+          <Dropdown label="Select genre" options={GENRES} multiple search width="w-44"
+            value={draft.genres} onChange={(v) => setDraft((d) => ({ ...d, genres: v as string[] }))} />
+          <Dropdown label="Select season" options={SEASONS} width="w-36"
+            value={draft.season} onChange={(v) => setDraft((d) => ({ ...d, season: v as string }))} />
+          <Dropdown label="Select year" options={YEARS} width="w-32"
+            value={draft.year} onChange={(v) => setDraft((d) => ({ ...d, year: v as string }))} />
+          <Dropdown label="Select type" options={FORMATS} width="w-32"
+            value={draft.formats.length ? draft.formats[0] : ""}
+            onChange={(v) => setDraft((d) => ({ ...d, formats: v ? [v as string] : [] }))} />
+          <Dropdown label="Select status" options={STATUSES} width="w-36"
+            value={draft.status} onChange={(v) => setDraft((d) => ({ ...d, status: v as string }))} />
         </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Season</p>
-            <div className="flex flex-wrap gap-1.5">
-              {SEASONS.map((s) => (
-                <Chip key={s.value} label={s.label} active={draft.season === s.value}
-                  onClick={() => setDraft((d) => ({ ...d, season: d.season === s.value ? "" : s.value }))} />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Year</p>
-            <select value={draft.year} onChange={(e) => setDraft((d) => ({ ...d, year: e.target.value }))}
-              className="w-full rounded-control border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-              <option value="">Any year</option>
-              {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          </div>
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Minimum score</p>
-            <select value={draft.rating} onChange={(e) => setDraft((d) => ({ ...d, rating: e.target.value }))}
-              className="w-full rounded-control border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-              <option value="">Any score</option>
-              {[6, 7, 8, 9].map((r) => <option key={r} value={r}>{r}+ / 10</option>)}
-            </select>
-          </div>
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Type</p>
-            <div className="flex flex-wrap gap-1.5">
-              {FORMATS.map((f) => (
-                <Chip key={f.value} label={f.label} active={draft.formats.includes(f.value)}
-                  onClick={() => setDraft((d) => ({ ...d, formats: toggle(d.formats, f.value) }))} />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Status</p>
-            <div className="flex flex-wrap gap-1.5">
-              {STATUSES.map((s) => (
-                <Chip key={s.value} label={s.label} active={draft.status === s.value}
-                  onClick={() => setDraft((d) => ({ ...d, status: d.status === s.value ? "" : s.value }))} />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-2xs font-medium uppercase tracking-wide text-text-muted">Source</p>
-            <div className="flex flex-wrap gap-1.5">
-              {SOURCES.map((s) => (
-                <Chip key={s.value} label={s.label} active={draft.sources.includes(s.value)}
-                  onClick={() => setDraft((d) => ({ ...d, sources: toggle(d.sources, s.value) }))} />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="space-y-1 text-xs">
-            <span className="block text-2xs font-medium uppercase tracking-wide text-text-muted">Min episodes</span>
-            <input type="number" min={0} value={draft.minEpisodes} placeholder="Any"
-              onChange={(e) => setDraft((d) => ({ ...d, minEpisodes: e.target.value }))}
-              className="w-full rounded-control border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span className="block text-2xs font-medium uppercase tracking-wide text-text-muted">Max episodes</span>
-            <input type="number" min={0} value={draft.maxEpisodes} placeholder="Any"
-              onChange={(e) => setDraft((d) => ({ ...d, maxEpisodes: e.target.value }))}
-              className="w-full rounded-control border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span className="block text-2xs font-medium uppercase tracking-wide text-text-muted">Sort by</span>
-            <select value={draft.sort} onChange={(e) => setDraft((d) => ({ ...d, sort: e.target.value }))}
-              className="w-full rounded-control border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-              {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
-          </label>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={apply}
-            className="rounded-control bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover">
-            Apply filters
+        <div className="flex flex-wrap gap-2 items-center">
+          <Dropdown label="Select language" options={[{ value: "en", label: "English" }, { value: "jp", label: "Romaji" }]} width="w-36"
+            value={titleLang} onChange={(v) => setTitleLang(v as "en" | "jp")} />
+          <Dropdown label="Select rating" options={RATINGS} width="w-32"
+            value={draft.rating} onChange={(v) => setDraft((d) => ({ ...d, rating: v as string }))} />
+          <Dropdown label="Select source" options={SOURCES} width="w-36"
+            value={draft.sources.length ? draft.sources[0] : ""}
+            onChange={(v) => setDraft((d) => ({ ...d, sources: v ? [v as string] : [] }))} />
+          <EpisodeRange draft={draft} setDraft={setDraft} />
+          <Dropdown label="Default" options={SORTS} width="w-32"
+            value={draft.sort} onChange={(v) => setDraft((d) => ({ ...d, sort: v as string }))} />
+          <Dropdown label="Exclude list" options={[{ value: "1", label: "Exclude my list" }, { value: "0", label: "Include all" }]} width="w-36"
+            value={draft.excludeList ? "1" : "0"}
+            onChange={(v) => setDraft((d) => ({ ...d, excludeList: v === "1" }))} />
+          <button
+            type="button"
+            onClick={apply}
+            className="inline-flex items-center gap-2 rounded-md bg-[#1e88e5] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2]"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M3 5h18M6 12h12M10 19h4" /></svg>
+            Filter
           </button>
-          <button type="button" onClick={clear}
-            className="rounded-control border border-border bg-surface px-4 py-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(EMPTY_DRAFT);
+              setSearchDraft("");
+              setItems(null);
+              router.replace("/browse/filter");
+            }}
+            className="rounded-md border border-border bg-surface px-4 py-2.5 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          >
             Clear
           </button>
         </div>
       </div>
 
       {items === null && <CardGridSkeleton count={10} />}
-      {items !== null && items.length === 0 && (
+      {items !== null && visible.length === 0 && (
         <EmptyState
           title={failed ? "Couldn't load the catalogue." : "No titles match those filters."}
           description={failed ? "Try again in a moment." : "Try widening the genre, year or episode range."}
         />
       )}
-      {items && items.length > 0 && (
+      {items !== null && visible.length > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {items.map((s, i) => (
+          <div className={`grid gap-4 ${columns === 2 ? "grid-cols-2 md:grid-cols-3" : columns === 3 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"}`}>
+            {visible.slice(0, 100).map((s, i) => (
               <AnimeCard
                 key={s._id}
                 id={s._id}
                 title={s.name}
                 englishName={s.englishName}
+                romajiName={s.romajiName}
                 thumbnail={s.thumbnail}
                 score={s.score ?? null}
                 status={s.status}
                 rank={i + 1}
-                meta={[s.format?.replace("_", " ") ?? "", s.year ? String(s.year) : ""].filter(Boolean)}
+                meta={[s.format ?? "", s.year ? String(s.year) : ""].filter(Boolean)}
               />
             ))}
           </div>
           {hasMore && (
-            <div className="flex justify-center">
+            <div className="flex justify-center pt-2">
               <button type="button" onClick={loadMore} disabled={loadingMore}
-                className="rounded-control border border-border bg-surface px-4 py-2 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover disabled:opacity-50">
+                className="rounded-md bg-[#1e88e5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2] disabled:opacity-50">
                 {loadingMore ? "Loading…" : "Load more"}
               </button>
             </div>
           )}
+          <div className="flex justify-end gap-1 pt-2">
+            {[2, 3, 4].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setColumns(n)}
+                aria-label={`${n} column view`}
+                className={`flex h-8 w-8 items-center justify-center rounded border transition-colors ${
+                  columns === n ? "border-accent/60 bg-surface text-foreground" : "border-border bg-surface text-text-muted hover:text-foreground"
+                }`}
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                  {Array.from({ length: n }, (_, k) => (
+                    <rect key={k} x={2 + k * (20 / n)} y="4" width={16 / n - 1} height="16" rx="1" />
+                  ))}
+                </svg>
+              </button>
+            ))}
+          </div>
         </>
       )}
     </div>
