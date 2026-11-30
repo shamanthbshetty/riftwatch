@@ -1223,13 +1223,6 @@ pub async fn upcoming_media(client: &reqwest::Client, start: i64, end: i64) -> V
     out
 }
 
-/// Top anime for a time-window-ish view. `TRENDING_DESC` is effectively the
-/// last 48h, `POPULARITY_DESC` the current week, `SCORE_DESC` the all-time
-/// best — the closest AniList offers to AniKoto's Day/Week/Month lists.
-pub async fn top_by_sort(client: &reqwest::Client, sort: &str) -> Result<Vec<Value>, String> {
-    ani_trending_popular(client, sort).await
-}
-
 // ── Hidden gems: highly rated but not widely watched (feeds /api/random) ──
 
 const HIDDEN_GEMS_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false, averageScore_greater: 75, popularity_lesser: 60000) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";

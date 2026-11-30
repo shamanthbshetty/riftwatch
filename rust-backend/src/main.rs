@@ -97,7 +97,6 @@ async fn main() {
         .route("/api/browse", get(routes::anime_api::browse))
         .route("/api/anime/airing", get(routes::anime_api::airing_rail))
         .route("/api/az", get(routes::anime_api::az_list))
-        .route("/api/top", get(routes::anime_api::top))
         .route("/api/search", get(routes::anime_api::search))
         .route("/api/spotlight", get(routes::anime_api::spotlight))
         .route("/api/trending", get(routes::anime_api::trending))

@@ -530,26 +530,6 @@ pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) ->
     Json(Value::Object(result)).into_response()
 }
 
-// ── /api/top ── (Day / Week / Month top anime)
-
-#[derive(Deserialize)]
-pub struct TopQ {
-    pub range: Option<String>,
-}
-
-pub async fn top(State(state): State<AppState>, Query(q): Query<TopQ>) -> impl IntoResponse {
-    let range = q.range.as_deref().unwrap_or("week");
-    let sort = match range {
-        "day" => "TRENDING_DESC",
-        "month" => "SCORE_DESC",
-        _ => "POPULARITY_DESC",
-    };
-    match anilist::top_by_sort(&state.http, sort).await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => err_502(&e),
-    }
-}
-
 // ── /api/az ── (alphabetical catalogue; AniList prefix search + local filter)
 
 #[derive(Deserialize)]
