@@ -216,10 +216,9 @@ function HomeContent() {
         <BecauseYouWatched />
 
         <TrendingCarousel />
-        <AiringRail kind="recent" />
+        <AiringRail />
         <MostPopular />
         <TopRated />
-        <AiringRail kind="upcoming" />
         <ScheduleSection />
       </div>
     </div>

@@ -17,24 +17,21 @@ interface AiringItem {
   airingAt: number;
 }
 
-function relative(ts: number, upcoming: boolean): string {
-  const diff = (upcoming ? ts * 1000 - Date.now() : Date.now() - ts * 1000) / 60000;
-  const mins = Math.max(0, Math.floor(diff));
-  const suffix = upcoming ? "left" : "ago";
-  if (mins < 60) return `${mins}m ${suffix}`;
+function relative(ts: number): string {
+  const mins = Math.max(0, Math.floor((Date.now() - ts * 1000) / 60000));
+  if (mins < 60) return `${mins}m ago`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ${suffix}`;
-  return `${Math.floor(hours / 24)}d ${suffix}`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
-export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
+export default function AiringRail() {
   const [items, setItems] = useState<AiringItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const upcoming = kind === "upcoming";
 
   useEffect(() => {
     let cancelled = false;
-    cachedFetch<AiringItem[]>(`/api/anime/airing?kind=${kind}`)
+    cachedFetch<AiringItem[]>("/api/anime/airing?kind=recent")
       .then((data) => {
         if (!cancelled && Array.isArray(data)) setItems(data);
       })
@@ -45,15 +42,12 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
     return () => {
       cancelled = true;
     };
-  }, [kind]);
+  }, []);
 
   if (loading) {
     return (
       <section>
-        <SectionHeader
-          title={upcoming ? "Upcoming Anime" : "Latest Episodes"}
-          note={upcoming ? "New series · next 2 weeks" : undefined}
-        />
+        <SectionHeader title="Latest Episodes" />
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="rail-card aspect-[3/4]" />
@@ -67,10 +61,7 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
 
   return (
     <section>
-      <SectionHeader
-        title={upcoming ? "Upcoming Anime" : "Latest Episodes"}
-        note={upcoming ? "New series · next 2 weeks" : undefined}
-      />
+      <SectionHeader title="Latest Episodes" />
       <Rail itemCount={items.length}>
         {items.slice(0, 12).map((item, i) => (
           <AnimeCard
@@ -80,12 +71,11 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
             englishName={item.englishName}
             thumbnail={item.thumbnail}
             score={item.score ?? null}
-            status={upcoming ? "NOT_YET_RELEASED" : undefined}
-            episode={!upcoming && item.episode > 0 ? item.episode : undefined}
+            episode={item.episode > 0 ? item.episode : undefined}
             rank={i + 1}
             meta={[
               item.episode > 0 ? `EP ${item.episode}` : "",
-              relative(item.airingAt, upcoming),
+              relative(item.airingAt),
             ].filter(Boolean)}
             className="rail-card"
           />
