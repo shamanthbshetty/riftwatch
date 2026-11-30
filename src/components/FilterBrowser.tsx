@@ -150,6 +150,7 @@ export default function FilterBrowser() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const query = searchParams.toString();
+  const searchTerm = searchParams.get("q") ?? "";
   const [draft, setDraft] = useState<Draft>(() => draftFromParams(new URLSearchParams(query)));
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -174,6 +175,7 @@ export default function FilterBrowser() {
 
   function apply() {
     const p = paramsFromDraft(draft);
+    if (searchTerm) p.set("q", searchTerm);
     setItems(null);
     setPage(1);
     setFailed(false);
@@ -185,7 +187,7 @@ export default function FilterBrowser() {
     setItems(null);
     setPage(1);
     setFailed(false);
-    router.replace("/browse/filter");
+    router.replace(searchTerm ? `/browse/filter?q=${encodeURIComponent(searchTerm)}` : "/browse/filter");
   }
 
   function loadMore() {
@@ -210,7 +212,9 @@ export default function FilterBrowser() {
       <div className="space-y-1">
         <h1 className="text-xl font-semibold">Browse &amp; Filter</h1>
         <p className="text-xs text-text-secondary">
-          Narrow the catalogue by genre, season, type, status and more.
+          {searchTerm
+            ? `Narrow results for “${searchTerm}” by genre, season, type, status and more.`
+            : "Narrow the catalogue by genre, season, type, status and more."}
         </p>
       </div>
 

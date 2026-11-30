@@ -1126,6 +1126,11 @@ pub async fn browse_anime(
     let mut vars = Map::new();
     vars.insert("page".into(), json!(page));
     vars.insert("perPage".into(), json!(20));
+    if let Some(search) = filters["search"].as_str().filter(|s| !s.trim().is_empty()) {
+        var_defs.push("$search: String".into());
+        args.push("search: $search".into());
+        vars.insert("search".into(), json!(search));
+    }
 
     let genres = browse_strings(&filters["genres"], 50);
     if !genres.is_empty() {

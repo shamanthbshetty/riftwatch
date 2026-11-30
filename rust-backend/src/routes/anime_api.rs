@@ -703,6 +703,7 @@ pub struct BrowseQ {
     pub max_episodes: Option<String>,
     pub sort: Option<String>,
     pub page: Option<String>,
+    pub q: Option<String>,
 }
 
 fn csv(value: Option<String>) -> Vec<Value> {
@@ -724,6 +725,9 @@ pub async fn browse(State(state): State<AppState>, Query(q): Query<BrowseQ>) -> 
         .clamp(1, 100);
 
     let mut filters = Map::new();
+    if let Some(term) = q.q.filter(|s| !s.trim().is_empty()) {
+        filters.insert("search".into(), json!(term));
+    }
     filters.insert("genres".into(), json!(csv(q.genres)));
     filters.insert("formats".into(), json!(csv(q.format)));
     filters.insert("sources".into(), json!(csv(q.source)));

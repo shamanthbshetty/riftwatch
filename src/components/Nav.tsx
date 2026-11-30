@@ -487,8 +487,22 @@ export default function Nav() {
                 onKeyDown={onSearchKeyDown}
                 onFocus={() => { if (suggestions.length > 0) setSuggestionsOpen(true); setActiveIdx(-1); }}
                 placeholder={isMovies ? "Search movies & TV shows..." : "Search anime..."}
-                className="w-full bg-surface border border-border rounded-2xl px-6 py-4 pr-14 text-foreground text-lg placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-[border-color,box-shadow] shadow-2xl shadow-black/30"
+                className="w-full bg-surface border border-border rounded-2xl px-6 py-4 pr-28 text-foreground text-lg placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-[border-color,box-shadow] shadow-2xl shadow-black/30"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(false);
+                  router.push(`/browse/filter${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
+                }}
+                title="Filter search results"
+                aria-label="Filter search results"
+                className="absolute right-16 top-1/2 -translate-y-1/2 p-2 rounded-lg text-text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5h18M6 12h12M10 19h4" />
+                </svg>
+              </button>
               <button
                 type="submit"
                 className="absolute right-4 top-1/2 -translate-y-1/2 bg-accent hover:bg-accent-hover text-white p-2.5 rounded-xl transition-colors"
