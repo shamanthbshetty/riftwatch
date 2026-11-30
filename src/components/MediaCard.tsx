@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, Star } from "lucide-react";
+import { posterUrl } from "@/lib/api-base";
 
 export interface MediaCardProps {
   href: string;
@@ -43,6 +45,10 @@ export default function MediaCard({
   className,
   sizes = "(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 190px",
 }: MediaCardProps) {
+  // Remember the URL that failed, not just a boolean, so a different image in
+  // the same card (e.g. virtualised list reuse) does not inherit the failure.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const imageFailed = Boolean(image) && failedImage === image;
   const hasCaption = (sub ?? 0) > 0 || (dub ?? 0) > 0 || (meta?.length ?? 0) > 0;
   const showRank = rank != null && !note;
   const showScore = score != null && score > 0;
@@ -51,18 +57,22 @@ export default function MediaCard({
     <div className={`group relative ${className ?? ""}`}>
       <Link href={href} className="block rounded-surface">
         <div className="card-hover relative aspect-[3/4] overflow-hidden rounded-surface bg-surface">
-          {image ? (
+          {image && !imageFailed ? (
             <Image
-              src={image}
-              alt={title}
+              src={posterUrl(image)}
+              alt=""
               fill
               sizes={sizes}
               className="object-cover"
               unoptimized
+              onError={() => { if (image) setFailedImage(image); }}
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center p-4 text-center text-2xs text-text-secondary">
-              {title}
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[radial-gradient(120%_80%_at_50%_20%,rgba(225,29,72,0.22),transparent_70%),linear-gradient(160deg,#16161e,#0e0e13)] p-4 text-center">
+              <span className="font-display text-3xl font-bold text-foreground/15">
+                {title.trim().slice(0, 2).toUpperCase() || "?"}
+              </span>
+              <span className="line-clamp-3 text-2xs leading-snug text-text-secondary/70">{title}</span>
             </div>
           )}
 

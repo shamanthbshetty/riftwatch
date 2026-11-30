@@ -50,6 +50,19 @@ export function backendUrl(path: string): string {
 // Backend scrapers return relative `/api/...` proxy URLs for video/subtitle
 // tracks. Used as <video src>/<track src> they bypass the fetch patch, so they
 // must be pointed at the sidecar explicitly. Absolute URLs are left untouched.
+/**
+ * Remote anime posters are fetched through the sidecar: the webview's
+ * `riftwatch://` origin makes some CDNs reject the request, which used to
+ * leave cards showing raw alt text instead of artwork.
+ */
+export function posterUrl(url?: string | null): string {
+  if (!url) return "";
+  if (url.startsWith("/api/")) return backendMediaUrl(url);
+  if (!/^https?:\/\//i.test(url)) return url;
+  if (!/anilist\.co|kitsu\.app|anipixcdn\.co/i.test(url)) return url;
+  return backendMediaUrl(`/api/proxy?url=${encodeURIComponent(url)}`);
+}
+
 export function backendMediaUrl(url: string): string {
   if (!url.startsWith("/api/")) return url;
   return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${url}`;

@@ -879,6 +879,15 @@ fn score_of(v: &Value) -> Value {
     }
 }
 
+fn cover_url(m: &Value) -> String {
+    for key in ["extraLarge", "large", "medium"] {
+        if let Some(url) = m["coverImage"][key].as_str().filter(|s| !s.is_empty()) {
+            return url.to_string();
+        }
+    }
+    String::new()
+}
+
 fn map_ani_media(m: &Value) -> Value {
     let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
     let mut o = Map::new();
@@ -902,10 +911,7 @@ fn map_ani_media(m: &Value) -> Value {
             .map(|v| v.to_string())
             .unwrap_or_default()),
     );
-    o.insert(
-        "thumbnail".into(),
-        json!(m["coverImage"]["large"].as_str().unwrap_or("")),
-    );
+    o.insert("thumbnail".into(), json!(cover_url(m)));
     o.insert("score".into(), score_of(&m["averageScore"]));
     o.insert("availableEpisodes".into(), json!({ "sub": 0, "dub": 0 }));
     Value::Object(o)
@@ -1010,7 +1016,7 @@ fn top_row(a: &Value) -> Value {
         "title": a["title"]["romaji"].as_str().unwrap_or(""),
         "englishName": a["title"]["english"].as_str().unwrap_or(""),
         "romajiName": a["title"]["romaji"].as_str().unwrap_or(""),
-        "thumbnail": a["coverImage"]["large"].as_str().unwrap_or(""),
+        "thumbnail": cover_url(a),
         "score": score_of(&a["averageScore"]),
         "genres": a["genres"].as_array().cloned().unwrap_or_default(),
     })
