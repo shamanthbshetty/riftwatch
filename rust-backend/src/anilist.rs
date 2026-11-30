@@ -1358,7 +1358,7 @@ pub async fn get_ani_spotlight(client: &reqwest::Client) -> Result<Vec<Value>, S
 
 // ── Weekly airing window (feeds /api/schedule) ──
 
-const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { idMal title { romaji english } coverImage { large } averageScore genres } } } }";
+const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { idMal isAdult title { romaji english } coverImage { large } averageScore genres } } } }";
 
 pub async fn fetch_airing_schedules(
     client: &reqwest::Client,
@@ -1384,7 +1384,13 @@ pub async fn fetch_airing_schedules(
             Err(e) => return Err(e),
         };
         if let Some(arr) = j["data"]["Page"]["airingSchedules"].as_array() {
-            all.extend(arr.iter().cloned());
+            // AniList's airingSchedules has no isAdult argument; filtering the
+            // returned media keeps hentai out of the schedule and both rails.
+            all.extend(
+                arr.iter()
+                    .filter(|s| s["media"]["isAdult"] != Value::Bool(true))
+                    .cloned(),
+            );
         }
         has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
         page += 1;
