@@ -67,9 +67,12 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
 
   return (
     <section>
-      <SectionHeader title={upcoming ? "Upcoming Anime" : "Latest Episodes"} />
+      <SectionHeader
+        title={upcoming ? "Upcoming Anime" : "Latest Episodes"}
+        note={upcoming ? "New series · next 2 weeks" : undefined}
+      />
       <Rail itemCount={items.length}>
-        {items.slice(0, 12).map((item, i) => (
+        {items.slice(0, 12).map((item) => (
           <AnimeCard
             key={`${item._id}-${item.airingAt}`}
             id={item._id}
@@ -79,7 +82,6 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
             score={item.score ?? null}
             status={upcoming ? "NOT_YET_RELEASED" : undefined}
             episode={!upcoming && item.episode > 0 ? item.episode : undefined}
-            rank={i + 1}
             meta={[
               item.episode > 0 ? `EP ${item.episode}` : "",
               relative(item.airingAt, upcoming),
