@@ -81,7 +81,7 @@ export default function MediaCard({
           )}
 
           {showScore && (
-            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-control bg-black/55 px-1.5 py-0.5 text-2xs font-semibold tabular-nums text-white ring-1 ring-white/15 backdrop-blur-sm">
+            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-control bg-black/55 px-1.5 py-0.5 text-2xs font-semibold tabular-nums text-white ring-1 ring-white/15 backdrop-blur-sm">
               <Star className="h-3 w-3 fill-amber-300 text-amber-300" aria-hidden />
               {score.toFixed(1)}
             </span>
