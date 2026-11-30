@@ -28,6 +28,7 @@ interface Source {
   intro?: { start: number; end: number };
   outro?: { start: number; end: number };
   downloads?: { sourceName: string; downloadUrl: string };
+  note?: string;
 }
 
 interface ShowInfo {
@@ -749,6 +750,11 @@ function WatchContent() {
       </div>
 
       {/* Source selector */}
+      {sources[selectedSource]?.note && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          {sources[selectedSource].note}
+        </div>
+      )}
       {sources.length >= 1 && (
         <div className="space-y-2">
           <p className="text-xs text-text-secondary font-medium uppercase tracking-wide">Servers</p>

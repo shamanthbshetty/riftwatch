@@ -333,7 +333,7 @@ async fn resolve_sources(
     // the sub URL (e.g. Overgeared ep 9 on Anikoto). Resolve the sub variants
     // too and drop any "dub" source whose media URL is identical — otherwise
     // the player silently plays Japanese under a DUB selection.
-    let sub_media: HashSet<String> = if wants_dub {
+    let (sub_media, sub_sources): (HashSet<String>, Vec<Value>) = if wants_dub {
         let sub_anikoto = with_provider_timeout(
             get_anikoto_embeds(&state.http, &show_name, ep, "sub"),
             "anikoto",
@@ -345,14 +345,19 @@ async fn resolve_sources(
             None,
         );
         let (sub_anikoto, sub_aniwatch) = tokio::join!(sub_anikoto, sub_aniwatch);
-        sub_anikoto
+        let sources = sub_anikoto
             .iter()
             .chain(sub_aniwatch.iter())
+            .cloned()
+            .collect::<Vec<Value>>();
+        let media = sources
+            .iter()
             .map(source_media_key)
             .filter(|key| !key.is_empty())
-            .collect()
+            .collect();
+        (media, sources)
     } else {
-        HashSet::new()
+        (HashSet::new(), Vec::new())
     };
 
     // Sources whose "dub" URL points at the exact same media as the sub URL
@@ -410,6 +415,19 @@ async fn resolve_sources(
     }
     for k in &kenjitsu {
         push_source(k, wants_dub, &mut seen_media, &mut sources);
+    }
+    // No verified dub exists. Offer the sub streams instead, but label them
+    // unmistakably — the player shows a "Japanese audio" banner for these.
+    if sources.is_empty() && wants_dub {
+        for k in &sub_sources {
+            let before = sources.len();
+            push_source(k, false, &mut seen_media, &mut sources);
+            if let Some(s) = sources.get_mut(before) {
+                let name = s["sourceName"].as_str().unwrap_or("Sub").to_string();
+                s["sourceName"] = json!(format!("{} · Japanese (sub)", name));
+                s["note"] = json!("Japanese audio — no verified dub is available for this episode");
+            }
+        }
     }
     if sources.is_empty() {
         let msg = if wants_dub {
