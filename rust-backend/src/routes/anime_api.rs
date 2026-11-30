@@ -365,20 +365,32 @@ fn sort_entries(entries: &mut [Value]) {
     });
 }
 
-/// Shared by the weekly schedule and the recent/upcoming rails. Serves the
-/// last good week when AniList fails so a brief 429 never blanks the rails.
-async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
+/// Serves the last good window when AniList fails so a brief 429 never blanks
+/// the rails. Each window gets its own cache so the 14-day upcoming view does
+/// not overwrite the weekly schedule's copy.
+async fn cached_airing_window(
+    state: &AppState,
+    cache: &'static LazyLock<Mutex<Option<(Instant, Vec<Value>)>>>,
+    days_before: i64,
+    days_after: i64,
+) -> Result<Vec<Value>, String> {
     let cached: Option<(Duration, Vec<Value>)> = {
-        let guard = SCHEDULE_CACHE.lock().unwrap();
+        let guard = cache.lock().unwrap();
         guard.as_ref().map(|(ts, v)| (ts.elapsed(), v.clone()))
     };
     match cached {
         Some((age, s)) if age < SCHEDULE_TTL => Ok(s),
         Some((age, s)) => {
             let now = Utc::now().timestamp();
-            match anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400).await {
+            match anilist::fetch_airing_schedules(
+                &state.http,
+                now - days_before * 86400,
+                now + days_after * 86400,
+            )
+            .await
+            {
                 Ok(fresh) => {
-                    *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+                    *cache.lock().unwrap() = Some((Instant::now(), fresh.clone()));
                     Ok(fresh)
                 }
                 Err(_) if age < SCHEDULE_MAX_STALE => Ok(s),
@@ -387,11 +399,28 @@ async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
         }
         None => {
             let now = Utc::now().timestamp();
-            let fresh = anilist::fetch_airing_schedules(&state.http, now - 4 * 86400, now + 4 * 86400).await?;
-            *SCHEDULE_CACHE.lock().unwrap() = Some((Instant::now(), fresh.clone()));
+            let fresh = anilist::fetch_airing_schedules(
+                &state.http,
+                now - days_before * 86400,
+                now + days_after * 86400,
+            )
+            .await?;
+            *cache.lock().unwrap() = Some((Instant::now(), fresh.clone()));
             Ok(fresh)
         }
     }
+}
+
+/// Weekly window used by the schedule rail and the recent-episodes rail.
+async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
+    cached_airing_window(state, &SCHEDULE_CACHE, 4, 4).await
+}
+
+/// A two-week forward window for the "Upcoming Anime" rail.
+static UPCOMING_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
+    LazyLock::new(|| Mutex::new(None));
+async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
+    cached_airing_window(state, &UPCOMING_CACHE, 0, 14).await
 }
 
 pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
@@ -591,17 +620,29 @@ pub struct AiringRailQ {
 }
 
 pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRailQ>) -> impl IntoResponse {
-    let schedules = match airing_schedules(&state).await {
+    let upcoming = q.kind.as_deref() == Some("upcoming");
+    let schedules = match if upcoming {
+        upcoming_schedules(&state).await
+    } else {
+        airing_schedules(&state).await
+    } {
         Ok(s) => s,
         Err(e) => return err_502(&format!("airing schedule unavailable: {}", e)),
     };
-    let upcoming = q.kind.as_deref() == Some("upcoming");
     let now = Utc::now().timestamp();
 
     let mut rows: Vec<(i64, &Value)> = schedules
         .iter()
         .map(|s| (s["airingAt"].as_i64().unwrap_or(0), s))
-        .filter(|(ts, _)| if upcoming { *ts >= now } else { *ts <= now })
+        // Upcoming = new series only: future premiere episodes, excluding
+        // shows that are already airing (episode 2+).
+        .filter(|(ts, s)| {
+            if upcoming {
+                *ts >= now && s["episode"].as_i64().unwrap_or(1) <= 1
+            } else {
+                *ts <= now
+            }
+        })
         .collect();
     rows.sort_by(|a, b| {
         if upcoming { a.0.cmp(&b.0) } else { b.0.cmp(&a.0) }

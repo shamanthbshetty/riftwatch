@@ -50,7 +50,10 @@ export default function AiringRail({ kind }: { kind: "recent" | "upcoming" }) {
   if (loading) {
     return (
       <section>
-        <SectionHeader title={upcoming ? "Upcoming Anime" : "Latest Episodes"} />
+        <SectionHeader
+          title={upcoming ? "Upcoming Anime" : "Latest Episodes"}
+          note={upcoming ? "New series · next 2 weeks" : undefined}
+        />
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="rail-card aspect-[3/4]" />
