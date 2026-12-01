@@ -1168,15 +1168,17 @@ pub async fn browse_anime(
         args.push("averageScore_greater: $scoreMin".into());
         vars.insert("scoreMin".into(), json!(v));
     }
+    // AniList's `episodes_greater`/`episodes_lesser` are strict inequalities,
+    // so shift by one to make the user-facing range inclusive.
     if let Some(v) = browse_int(&filters["episodesMin"]) {
         var_defs.push("$episodesMin: Int".into());
         args.push("episodes_greater: $episodesMin".into());
-        vars.insert("episodesMin".into(), json!(v));
+        vars.insert("episodesMin".into(), json!(v.saturating_sub(1)));
     }
     if let Some(v) = browse_int(&filters["episodesMax"]) {
         var_defs.push("$episodesMax: Int".into());
         args.push("episodes_lesser: $episodesMax".into());
-        vars.insert("episodesMax".into(), json!(v));
+        vars.insert("episodesMax".into(), json!(v.saturating_add(1)));
     }
     let sort = enum_from(&filters["sort"], BROWSE_SORTS).unwrap_or_else(|| "POPULARITY_DESC".into());
     args.push(format!("sort: [{}]", sort));

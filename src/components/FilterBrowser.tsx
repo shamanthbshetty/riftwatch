@@ -272,29 +272,45 @@ export default function FilterBrowser() {
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [columns, setColumns] = useState(3);
   const watchlist = useWatchlistItems();
   const titleLang = useTitleLang();
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
-    fetch(`/api/browse${query ? `?${query}&page=1` : "?page=1"}`)
+    // Never sit on skeletons forever: a hung upstream or unreachable sidecar
+    // surfaces as a retryable error panel instead of an endless shimmer.
+    const timer = setTimeout(() => controller.abort(), 20000);
+    fetch(`/api/browse${query ? `?${query}&page=1` : "?page=1"}`,
+      { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: BrowseResponse) => {
+        if (!data || !Array.isArray(data.items)) throw new Error("bad response");
         if (cancelled) return;
-        setItems(data.items ?? []);
+        setItems(data.items);
         setHasMore(Boolean(data.hasMore));
         setPage(1);
-        setFailed(false);
       })
-      .catch(() => { if (!cancelled) { setItems([]); setFailed(true); } });
-    return () => { cancelled = true; };
-  }, [query]);
+      .catch(() => { if (!cancelled) { setItems([]); setFailed(true); } })
+      .finally(() => clearTimeout(timer));
+    return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
+  }, [query, retryKey]);
 
   const visible = useMemo(() => {
     if (!draft.excludeList || !items) return items ?? [];
-    const ids = new Set(watchlist.map((w) => w.malId || w.id));
-    return items.filter((i) => !ids.has(i.malId || "") && !ids.has(i._id));
+    const ids = new Set(watchlist.flatMap((w) => [w.id, w.malId].filter(Boolean)) as string[]);
+    const titles = new Set(
+      watchlist.flatMap((w) => [w.title, (w as { englishName?: string }).englishName]
+        .filter(Boolean).map((t) => (t as string).trim().toLowerCase())),
+    );
+    return items.filter((i) =>
+      !(i.malId && ids.has(i.malId)) &&
+      !ids.has(i._id) &&
+      !titles.has((i.name || "").trim().toLowerCase()) &&
+      !titles.has((i.englishName || "").trim().toLowerCase()),
+    );
   }, [items, draft.excludeList, watchlist]);
 
   function apply() {
@@ -309,18 +325,22 @@ export default function FilterBrowser() {
   function loadMore() {
     const next = page + 1;
     setLoadingMore(true);
-    fetch(`/api/browse${query ? `?${query}&page=${next}` : `?page=${next}`}`)
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    fetch(`/api/browse${query ? `?${query}&page=${next}` : `?page=${next}`}`,
+      { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: BrowseResponse) => {
+        const incoming = Array.isArray(data.items) ? data.items : [];
         setItems((prev) => {
           const seen = new Set((prev ?? []).map((i) => i._id));
-          return [...(prev ?? []), ...(data.items ?? []).filter((i) => !seen.has(i._id))];
+          return [...(prev ?? []), ...incoming.filter((i) => !seen.has(i._id))];
         });
         setHasMore(Boolean(data.hasMore));
         setPage(next);
       })
       .catch(() => {})
-      .finally(() => setLoadingMore(false));
+      .finally(() => { clearTimeout(timer); setLoadingMore(false); });
   }
 
   return (
@@ -376,6 +396,7 @@ export default function FilterBrowser() {
               setDraft(EMPTY_DRAFT);
               setSearchDraft("");
               setItems(null);
+              setFailed(false);
               router.replace("/browse/filter");
             }}
             className="rounded-md border border-border bg-surface px-4 py-2.5 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
@@ -389,7 +410,16 @@ export default function FilterBrowser() {
       {items !== null && visible.length === 0 && (
         <EmptyState
           title={failed ? "Couldn't load the catalogue." : "No titles match those filters."}
-          description={failed ? "Try again in a moment." : "Try widening the genre, year or episode range."}
+          description={failed ? "The provider didn't respond. Try again." : "Try widening the genre, year or episode range."}
+          action={failed ? (
+            <button
+              type="button"
+              onClick={() => { setItems(null); setFailed(false); setRetryKey((k) => k + 1); }}
+              className="rounded-md bg-[#1e88e5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2]"
+            >
+              Retry
+            </button>
+          ) : undefined}
         />
       )}
       {items !== null && visible.length > 0 && (
