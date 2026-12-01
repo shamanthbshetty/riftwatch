@@ -111,18 +111,22 @@ function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
     }
     xhr.responseType = "text";
     xhr.onload = () => {
-      const headers = new Headers();
-      xhr.getAllResponseHeaders().split("\\r\\n").forEach((line) => {
-        const idx = line.indexOf(": ");
-        if (idx > 0) {
-          const name = line.slice(0, idx).trim();
-          const value = line.slice(idx + 2).trim();
-          if (name && value) {
-            try { headers.set(name, value); } catch { /* skip invalid header */ }
+      try {
+        const headers = new Headers();
+        xhr.getAllResponseHeaders().split("\\r\\n").forEach((line) => {
+          const idx = line.indexOf(": ");
+          if (idx > 0) {
+            const name = line.slice(0, idx).trim();
+            const value = line.slice(idx + 2).trim();
+            if (name && value) {
+              try { headers.set(name, value); } catch { /* skip invalid header */ }
+            }
           }
-        }
-      });
-      resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
+        });
+        resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
+      } catch (e) {
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
     };
     xhr.onerror = () => reject(new TypeError("Failed to fetch"));
     xhr.ontimeout = () => reject(new TypeError("Failed to fetch"));
