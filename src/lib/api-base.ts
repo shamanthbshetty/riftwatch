@@ -90,54 +90,6 @@ export function backendMediaUrl(url: string): string {
   return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${url}`;
 }
 
-// XHR-based fetch for sidecar calls. Tauri overrides window.fetch for its IPC
-// transport, which can hang on cross-origin http://127.0.0.1 requests; XHR
-// bypasses that and reliably reaches the sidecar.
-function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    // Guard against a hung sidecar: never let a request sit forever.
-    xhr.timeout = 15000;
-    xhr.open((init?.method || "GET").toUpperCase(), url, true);
-    if (init?.headers) {
-      const h = init.headers as Record<string, string> | Array<[string, string]> | Headers;
-      if (h instanceof Headers) {
-        h.forEach((v, k) => xhr.setRequestHeader(k, v));
-      } else if (Array.isArray(h)) {
-        (h as Array<[string, string]>).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-      } else {
-        Object.keys(h).forEach((k) => xhr.setRequestHeader(k, (h as Record<string, string>)[k]));
-      }
-    }
-    xhr.responseType = "text";
-    xhr.onload = () => {
-      try {
-        const headers = new Headers();
-        xhr.getAllResponseHeaders().split("\\r\\n").forEach((line) => {
-          const idx = line.indexOf(": ");
-          if (idx > 0) {
-            const name = line.slice(0, idx).trim();
-            const value = line.slice(idx + 2).trim();
-            if (name && value) {
-              try { headers.set(name, value); } catch { /* skip invalid header */ }
-            }
-          }
-        });
-        resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
-      } catch (e) {
-        reject(e instanceof Error ? e : new Error(String(e)));
-      }
-    };
-    xhr.onerror = () => reject(new TypeError("Failed to fetch"));
-    xhr.ontimeout = () => reject(new TypeError("Failed to fetch"));
-    if (init?.signal) {
-      if (init.signal.aborted) { xhr.abort(); reject(new DOMException("Aborted", "AbortError")); return; }
-      init.signal.addEventListener("abort", () => { try { xhr.abort(); } catch { /* ignore */ } reject(new DOMException("Aborted", "AbortError")); }, { once: true });
-    }
-    xhr.send((init?.body as XMLHttpRequestBodyInit | null) ?? null);
-  });
-}
-
 // Installed once at module load so every fetch("/api/...") call site keeps
 // working unchanged. The window guard is for Next's static prerender pass.
 export function installFetchPatch(): void {
@@ -152,8 +104,17 @@ export function installFetchPatch(): void {
     else url = input.url;
 
     if (url.startsWith("/api/")) {
-      const port = await getBackendPort();
-      return nativeFetch(`http://127.0.0.1:${port}${url}`, init);
+      const { invoke } = await import("@tauri-apps/api/core");
+      const raw = await Promise.race([
+        invoke<string>("sidecar_fetch", { path: url }),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error("sidecar timeout")), 20000)),
+      ]);
+      const sep = raw.indexOf("|");
+      const status = sep >= 0 ? Number(raw.slice(0, sep)) : 200;
+      const body = sep >= 0 ? raw.slice(sep + 1) : raw;
+      const headers = new Headers();
+      try { headers.set("content-type", "application/json"); } catch { /* ignore */ }
+      return new Response(body, { status: Number.isFinite(status) ? status : 200, headers });
     }
     return originalFetch(input, init);
   };
