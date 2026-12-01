@@ -3159,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "riftwatch"
-version = "0.3.8"
+version = "0.3.13"
 dependencies = [
  "futures-util",
  "log",
