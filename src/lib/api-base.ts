@@ -112,7 +112,13 @@ function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
       const headers = new Headers();
       xhr.getAllResponseHeaders().split("\\r\\n").forEach((line) => {
         const idx = line.indexOf(": ");
-        if (idx > 0) headers.set(line.slice(0, idx), line.slice(idx + 2));
+        if (idx > 0) {
+          const name = line.slice(0, idx).trim();
+          const value = line.slice(idx + 2).trim();
+          if (name && value) {
+            try { headers.set(name, value); } catch { /* skip invalid header */ }
+          }
+        }
       });
       resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
     };
