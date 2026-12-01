@@ -96,6 +96,8 @@ export function backendMediaUrl(url: string): string {
 function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    // Guard against a hung sidecar: never let a request sit forever.
+    xhr.timeout = 15000;
     xhr.open((init?.method || "GET").toUpperCase(), url, true);
     if (init?.headers) {
       const h = init.headers as Record<string, string> | Array<[string, string]> | Headers;
