@@ -89,22 +89,39 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
-    cachedFetch<DaySchedule>("/api/schedule?page=1")
-      .then((data) => {
-        if (cancelled) return;
-        if (!data || data.error) {
+    let retries = 0;
+    const MAX_RETRIES = 3;
+    function attempt() {
+      cachedFetch<DaySchedule>("/api/schedule?page=1")
+        .then((data) => {
+          if (cancelled) return;
+          if (!data || data.error) {
+            if (retries < MAX_RETRIES) {
+              retries += 1;
+              setTimeout(() => { if (!cancelled) attempt(); }, 3000);
+              return;
+            }
+            setError(true);
+            return;
+          }
+          setError(false);
+          setSchedule(data);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          if (retries < MAX_RETRIES) {
+            retries += 1;
+            setTimeout(() => { if (!cancelled) attempt(); }, 3000);
+            return;
+          }
           setError(true);
-          return;
-        }
-        setError(false);
-        setSchedule(data);
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        })
+        .finally(() => {
+          if (!cancelled && retries >= MAX_RETRIES) setLoading(false);
+        });
+    }
+    attempt();
     return () => {
       cancelled = true;
     };
