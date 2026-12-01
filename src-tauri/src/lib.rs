@@ -106,9 +106,34 @@ fn handle_asset_request(app: &AppHandle, request: &tauri::http::Request<Vec<u8>>
             .unwrap_or_else(not_found);
     }
 
-    resolve_asset(app, path)
-        .map(asset_response)
-        .unwrap_or_else(not_found)
+    match resolve_asset(app, path) {
+        Some(asset) => {
+            // Inject the sidecar port into HTML pages so the frontend can
+            // reach the backend without relying on Tauri IPC (which can hang
+            // during early load). The port is already known by the time any
+            // page is served.
+            if asset.mime_type.starts_with("text/html") {
+                let port = app
+                    .try_state::<BackendPort>()
+                    .and_then(|s| *s.0.lock().unwrap());
+                if let Some(port) = port {
+                    let script = format!(
+                        "<script>window.__RIFTWATCH_PORT__={};</script>",
+                        port
+                    );
+                    let html = String::from_utf8_lossy(&asset.bytes);
+                    let injected = html.replacen("<head>", &format!("<head>{}", script), 1);
+                    return Response::builder()
+                        .header(header::CONTENT_TYPE, asset.mime_type)
+                        .header(header::CACHE_CONTROL, "no-cache")
+                        .body(injected.into_bytes())
+                        .unwrap_or_else(|_| Response::new(Vec::new()));
+                }
+            }
+            asset_response(asset)
+        }
+        None => not_found(),
+    }
 }
 
 

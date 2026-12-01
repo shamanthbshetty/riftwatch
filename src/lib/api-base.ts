@@ -9,6 +9,14 @@ const FALLBACK_PORT = 3001;
 // Keep discovery short: a hung invoke must never freeze every /api call.
 const PORT_TIMEOUT_MS = 3_000;
 
+// Port injected by the Tauri host into every HTML page. When present we never
+// need IPC, which avoids the hangs seen during early load.
+function injectedPort(): number | null {
+  if (typeof window === "undefined") return null;
+  const p = (window as unknown as { __RIFTWATCH_PORT__?: number }).__RIFTWATCH_PORT__;
+  return typeof p === "number" && p > 0 ? p : null;
+}
+
 let cachedPort: number | null = null;
 let portPromise: Promise<number> | null = null;
 
@@ -31,10 +39,20 @@ async function discoverPort(): Promise<number> {
 }
 
 export function getBackendPort(): Promise<number> {
+  const injected = injectedPort();
+  if (injected) {
+    cachedPort = injected;
+    return Promise.resolve(injected);
+  }
   if (cachedPort) return Promise.resolve(cachedPort);
   if (!portPromise) {
     portPromise = discoverPort().then((port) => {
-      cachedPort = port;
+      if (port && port !== FALLBACK_PORT) {
+        cachedPort = port;
+      } else {
+        // Allow retry if discovery only found the fallback.
+        portPromise = null;
+      }
       return port;
     });
   }

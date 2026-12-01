@@ -401,7 +401,7 @@ export default function FilterBrowser() {
           <button
             type="button"
             onClick={apply}
-            className="inline-flex items-center gap-2 rounded-md bg-[#1e88e5] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2]"
+            className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M3 5h18M6 12h12M10 19h4" /></svg>
             Filter
@@ -432,7 +432,7 @@ export default function FilterBrowser() {
             <button
               type="button"
               onClick={() => { setItems(null); setFailed(false); setRetryKey((k) => k + 1); }}
-              className="rounded-md bg-[#1e88e5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2]"
+              className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
             >
               Retry
             </button>
@@ -460,7 +460,7 @@ export default function FilterBrowser() {
           {hasMore && (
             <div className="flex justify-center pt-2">
               <button type="button" onClick={loadMore} disabled={loadingMore}
-                className="rounded-md bg-[#1e88e5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1976d2] disabled:opacity-50">
+                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50">
                 {loadingMore ? "Loading…" : "Load more"}
               </button>
             </div>
