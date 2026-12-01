@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import AnimeCard from "./AnimeCard";
 import EmptyState, { CardGridSkeleton } from "./Skeleton";
 import { useWatchlistItems, useTitleLang } from "@/lib/useWatchlists";
@@ -261,16 +260,12 @@ function EpisodeRange({ draft, setDraft }: {
 }
 
 export default function FilterBrowser() {
-  const searchParams = useSearchParams();
-  // Filters live in local state instead of router navigation: a static Tauri
-  // export has no RSC payload for query strings, so router.replace() can leave
-  // the route stuck behind its loading boundary. The URL is kept in sync with
-  // history.replaceState (no navigation) so links/back still make sense.
-  const initialQuery = searchParams.toString();
-  const searchTerm = searchParams.get("q") ?? "";
-  const [searchDraft, setSearchDraft] = useState(searchTerm);
-  const [draft, setDraft] = useState<Draft>(() => draftFromParams(new URLSearchParams(initialQuery)));
-  const [activeQuery, setActiveQuery] = useState(initialQuery);
+  // No useSearchParams: in a static Tauri export the App Router search-params
+  // context can suspend the component forever (leaving the skeleton grid up
+  // indefinitely). Instead we read the query from window.location on mount.
+  const [searchDraft, setSearchDraft] = useState("");
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [activeQuery, setActiveQuery] = useState("");
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -280,6 +275,21 @@ export default function FilterBrowser() {
   const [columns, setColumns] = useState(3);
   const watchlist = useWatchlistItems();
   const titleLang = useTitleLang();
+
+  // Read the initial query from the URL on mount (and on browser back/forward).
+  // Done in an effect so the component never suspends on useSearchParams.
+  useEffect(() => {
+    function syncFromUrl() {
+      const qs = window.location.search.replace(/^\\?/, "");
+      const sp = new URLSearchParams(qs);
+      setSearchDraft(sp.get("q") ?? "");
+      setDraft(draftFromParams(sp));
+      setActiveQuery(qs);
+    }
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

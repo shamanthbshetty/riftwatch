@@ -6,7 +6,8 @@
 // frontend reads it through `get_backend_port`.
 
 const FALLBACK_PORT = 3001;
-const PORT_TIMEOUT_MS = 15_000;
+// Keep discovery short: a hung invoke must never freeze every /api call.
+const PORT_TIMEOUT_MS = 3_000;
 
 let cachedPort: number | null = null;
 let portPromise: Promise<number> | null = null;
@@ -16,7 +17,10 @@ async function discoverPort(): Promise<number> {
   while (Date.now() < deadline) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
-      const port = await invoke<number | null>("get_backend_port");
+      const port = await Promise.race([
+        invoke<number | null>("get_backend_port"),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 500)),
+      ]);
       if (port) return port;
     } catch {
       // The command/plugin may not be ready yet; retry until the deadline.
