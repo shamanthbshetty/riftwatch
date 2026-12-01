@@ -280,7 +280,7 @@ export default function FilterBrowser() {
   // Done in an effect so the component never suspends on useSearchParams.
   useEffect(() => {
     function syncFromUrl() {
-      const qs = window.location.search.replace(/^\\?/, "");
+      const qs = window.location.search.replace(/^\?/, "");
       const sp = new URLSearchParams(qs);
       setSearchDraft(sp.get("q") ?? "");
       setDraft(draftFromParams(sp));
