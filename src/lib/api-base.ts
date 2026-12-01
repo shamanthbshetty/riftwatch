@@ -90,6 +90,42 @@ export function backendMediaUrl(url: string): string {
   return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${url}`;
 }
 
+// XHR-based fetch for sidecar calls. Tauri overrides window.fetch for its IPC
+// transport, which can hang on cross-origin http://127.0.0.1 requests; XHR
+// bypasses that and reliably reaches the sidecar.
+function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open((init?.method || "GET").toUpperCase(), url, true);
+    if (init?.headers) {
+      const h = init.headers as Record<string, string> | Array<[string, string]> | Headers;
+      if (h instanceof Headers) {
+        h.forEach((v, k) => xhr.setRequestHeader(k, v));
+      } else if (Array.isArray(h)) {
+        (h as Array<[string, string]>).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+      } else {
+        Object.keys(h).forEach((k) => xhr.setRequestHeader(k, (h as Record<string, string>)[k]));
+      }
+    }
+    xhr.responseType = "text";
+    xhr.onload = () => {
+      const headers = new Headers();
+      xhr.getAllResponseHeaders().split("\\r\\n").forEach((line) => {
+        const idx = line.indexOf(": ");
+        if (idx > 0) headers.set(line.slice(0, idx), line.slice(idx + 2));
+      });
+      resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
+    };
+    xhr.onerror = () => reject(new TypeError("Failed to fetch"));
+    xhr.ontimeout = () => reject(new TypeError("Failed to fetch"));
+    if (init?.signal) {
+      if (init.signal.aborted) { xhr.abort(); reject(new DOMException("Aborted", "AbortError")); return; }
+      init.signal.addEventListener("abort", () => { try { xhr.abort(); } catch { /* ignore */ } reject(new DOMException("Aborted", "AbortError")); }, { once: true });
+    }
+    xhr.send((init?.body as XMLHttpRequestBodyInit | null) ?? null);
+  });
+}
+
 // Installed once at module load so every fetch("/api/...") call site keeps
 // working unchanged. The window guard is for Next's static prerender pass.
 export function installFetchPatch(): void {
@@ -104,7 +140,8 @@ export function installFetchPatch(): void {
     else url = input.url;
 
     if (url.startsWith("/api/")) {
-      return originalFetch(`http://127.0.0.1:${await getBackendPort()}${url}`, init);
+      const port = await getBackendPort();
+      return nativeFetch(`http://127.0.0.1:${port}${url}`, init);
     }
     return originalFetch(input, init);
   };
