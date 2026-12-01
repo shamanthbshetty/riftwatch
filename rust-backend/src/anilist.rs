@@ -870,7 +870,7 @@ pub async fn get_episode_titles(
 
 // ── Trending & Popular (for homepage sections) ──
 
-const TRENDING_POPULAR_QUERY: &str = "query($sort: [MediaSort]) { Page(perPage: 20) { media(sort: $sort, type: ANIME) { id idMal title { romaji english native } coverImage { large } trending popularity averageScore description status genres } } }";
+const TRENDING_POPULAR_QUERY: &str = "query($sort: [MediaSort]) { Page(perPage: 20) { media(sort: $sort, type: ANIME, format_not: TV_SHORT) { id idMal title { romaji english native } coverImage { large } trending popularity averageScore description status genres } } }";
 
 fn score_of(v: &Value) -> Value {
     match v.as_f64() {
@@ -1007,7 +1007,7 @@ pub async fn get_ani_popular(client: &reqwest::Client) -> Result<Vec<Value>, Str
     }
 }
 
-const TOP_RATED_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";
+const TOP_RATED_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false, format_not: TV_SHORT) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";
 
 fn top_row(a: &Value) -> Value {
     json!({
@@ -1065,7 +1065,7 @@ pub async fn get_ani_top_rated(client: &reqwest::Client) -> Result<Vec<Value>, S
 
 const BROWSE_SEASONS: &[&str] = &["WINTER", "SPRING", "SUMMER", "FALL"];
 const BROWSE_FORMATS: &[&str] = &[
-    "TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
+    "TV", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
 ];
 const BROWSE_STATUSES: &[&str] = &["FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS"];
 const BROWSE_SOURCES: &[&str] = &[
@@ -1193,6 +1193,7 @@ pub async fn browse_anime(
     let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
     let items = media
         .iter()
+        .filter(|m| m["format"].as_str() != Some("TV_SHORT"))
         .map(|m| {
             let mut row = map_ani_media(m);
             if let Some(o) = row.as_object_mut() {
@@ -1213,7 +1214,7 @@ pub async fn browse_anime(
 
 /// New series whose AniList start date falls in a window. Airing schedules
 /// only carry entries with exact times, so this fills out the upcoming rail.
-const UPCOMING_MEDIA_QUERY: &str = "query($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, startDate_greater: $start, startDate_lesser: $end, sort: START_DATE) { idMal title { romaji english } coverImage { large } averageScore genres startDate { year month day } } } }";
+const UPCOMING_MEDIA_QUERY: &str = "query($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, format_not: TV_SHORT, startDate_greater: $start, startDate_lesser: $end, sort: START_DATE) { idMal title { romaji english } coverImage { large } averageScore genres startDate { year month day } } } }";
 
 pub async fn upcoming_media(client: &reqwest::Client, start: i64, end: i64) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
@@ -1243,7 +1244,7 @@ pub async fn upcoming_media(client: &reqwest::Client, start: i64, end: i64) -> V
 
 // ── Hidden gems: highly rated but not widely watched (feeds /api/random) ──
 
-const HIDDEN_GEMS_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false, averageScore_greater: 75, popularity_lesser: 60000) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";
+const HIDDEN_GEMS_QUERY: &str = "query { Page(page: 1, perPage: 20) { media(sort: SCORE_DESC, type: ANIME, isAdult: false, format_not: TV_SHORT, averageScore_greater: 75, popularity_lesser: 60000) { id idMal title { romaji english } coverImage { large } averageScore genres } } }";
 
 pub async fn get_ani_hidden_gems(client: &reqwest::Client) -> Result<Vec<Value>, String> {
     if let Some(hit) = memo_get("ani:gems", SIX_HOURS) {
@@ -1274,7 +1275,7 @@ pub async fn get_ani_hidden_gems(client: &reqwest::Client) -> Result<Vec<Value>,
 
 // ── Spotlight (ongoing/new anime with descriptions) ──
 
-const SPOTLIGHT_QUERY: &str = "query { Page(page: 1, perPage: 10) { media(status: RELEASING, type: ANIME, isAdult: false, countryOfOrigin: \"JP\", sort: UPDATED_AT_DESC) { id idMal title { romaji english native } coverImage { large } trending popularity averageScore description status genres } } }";
+const SPOTLIGHT_QUERY: &str = "query { Page(page: 1, perPage: 10) { media(status: RELEASING, type: ANIME, isAdult: false, format_not: TV_SHORT, countryOfOrigin: \"JP\", sort: UPDATED_AT_DESC) { id idMal title { romaji english native } coverImage { large } trending popularity averageScore description status genres } } }";
 
 fn spotlight_row(m: &Value) -> Value {
     let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
@@ -1376,7 +1377,7 @@ pub async fn get_ani_spotlight(client: &reqwest::Client) -> Result<Vec<Value>, S
 
 // ── Weekly airing window (feeds /api/schedule) ──
 
-const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { idMal isAdult title { romaji english } coverImage { large } averageScore genres } } } }";
+const AIRING_QUERY: &str = "query ($start: Int, $end: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { idMal isAdult format title { romaji english } coverImage { large } averageScore genres } } } }";
 
 pub async fn fetch_airing_schedules(
     client: &reqwest::Client,
@@ -1407,6 +1408,7 @@ pub async fn fetch_airing_schedules(
             all.extend(
                 arr.iter()
                     .filter(|s| s["media"]["isAdult"] != Value::Bool(true))
+                    .filter(|s| s["media"]["format"].as_str() != Some("TV_SHORT"))
                     .cloned(),
             );
         }

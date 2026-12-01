@@ -44,7 +44,7 @@ const SEASONS: Option[] = [
   { value: "FALL", label: "Fall" },
 ];
 const FORMATS: Option[] = [
-  { value: "TV", label: "TV" }, { value: "TV_SHORT", label: "TV Short" },
+  { value: "TV", label: "TV" },
   { value: "MOVIE", label: "Movie" }, { value: "ONA", label: "ONA" },
   { value: "OVA", label: "OVA" }, { value: "SPECIAL", label: "Special" },
 ];
