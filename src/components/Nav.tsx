@@ -493,7 +493,10 @@ export default function Nav() {
                 type="button"
                 onClick={() => {
                   setSearchOpen(false);
-                  router.push(`/browse/filter${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
+                  // Full navigation: a static export has no RSC payload for a
+                  // query-string route, so a router.push can hang on the
+                  // loading boundary instead of opening the filter page.
+                  window.location.assign(`/browse/filter${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
                 }}
                 title="Filter search results"
                 aria-label="Filter search results"

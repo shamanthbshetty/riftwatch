@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import AnimeCard from "./AnimeCard";
 import EmptyState, { CardGridSkeleton } from "./Skeleton";
 import { useWatchlistItems, useTitleLang } from "@/lib/useWatchlists";
@@ -261,12 +261,16 @@ function EpisodeRange({ draft, setDraft }: {
 }
 
 export default function FilterBrowser() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const query = searchParams.toString();
+  // Filters live in local state instead of router navigation: a static Tauri
+  // export has no RSC payload for query strings, so router.replace() can leave
+  // the route stuck behind its loading boundary. The URL is kept in sync with
+  // history.replaceState (no navigation) so links/back still make sense.
+  const initialQuery = searchParams.toString();
   const searchTerm = searchParams.get("q") ?? "";
   const [searchDraft, setSearchDraft] = useState(searchTerm);
-  const [draft, setDraft] = useState<Draft>(() => draftFromParams(new URLSearchParams(query)));
+  const [draft, setDraft] = useState<Draft>(() => draftFromParams(new URLSearchParams(initialQuery)));
+  const [activeQuery, setActiveQuery] = useState(initialQuery);
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -283,7 +287,7 @@ export default function FilterBrowser() {
     // Never sit on skeletons forever: a hung upstream or unreachable sidecar
     // surfaces as a retryable error panel instead of an endless shimmer.
     const timer = setTimeout(() => controller.abort(), 20000);
-    fetch(`/api/browse${query ? `?${query}&page=1` : "?page=1"}`,
+    fetch(`/api/browse${activeQuery ? `?${activeQuery}&page=1` : "?page=1"}`,
       { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: BrowseResponse) => {
@@ -296,7 +300,7 @@ export default function FilterBrowser() {
       .catch(() => { if (!cancelled) { setItems([]); setFailed(true); } })
       .finally(() => clearTimeout(timer));
     return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
-  }, [query, retryKey]);
+  }, [activeQuery, retryKey]);
 
   const visible = useMemo(() => {
     if (!draft.excludeList || !items) return items ?? [];
@@ -316,10 +320,12 @@ export default function FilterBrowser() {
   function apply() {
     const p = paramsFromDraft(draft);
     if (searchDraft.trim()) p.set("q", searchDraft.trim());
+    const qs = p.toString();
     setItems(null);
     setPage(1);
     setFailed(false);
-    router.replace(`/browse/filter${p.toString() ? `?${p.toString()}` : ""}`);
+    setActiveQuery(qs);
+    window.history.replaceState(null, "", `/browse/filter${qs ? `?${qs}` : ""}`);
   }
 
   function loadMore() {
@@ -327,7 +333,7 @@ export default function FilterBrowser() {
     setLoadingMore(true);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
-    fetch(`/api/browse${query ? `?${query}&page=${next}` : `?page=${next}`}`,
+    fetch(`/api/browse${activeQuery ? `?${activeQuery}&page=${next}` : `?page=${next}`}`,
       { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: BrowseResponse) => {
@@ -397,7 +403,8 @@ export default function FilterBrowser() {
               setSearchDraft("");
               setItems(null);
               setFailed(false);
-              router.replace("/browse/filter");
+              setActiveQuery("");
+              window.history.replaceState(null, "", "/browse/filter");
             }}
             className="rounded-md border border-border bg-surface px-4 py-2.5 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
