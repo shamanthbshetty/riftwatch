@@ -60,7 +60,7 @@ export default function BecauseYouWatched() {
           })
           .filter((x): x is [string, (typeof history)[number]] => x !== null)
       ).values()
-    ).slice(0, 10);
+    ).slice(0, 3);
 
     Promise.all(
       seeds.map((s) => {

@@ -67,7 +67,9 @@ fn memo_persist(store: &HashMap<String, (Instant, Value)>) {
         let age = ts.elapsed().as_secs();
         map.insert(k.clone(), json!({ "t": now_secs.saturating_sub(age), "v": v }));
     }
-    let _ = std::fs::write(path, serde_json::to_vec(&Value::Object(map)).unwrap_or_default());
+    let bytes = serde_json::to_vec(&Value::Object(map)).unwrap_or_default();
+    // Never block a request on disk I/O.
+    tokio::task::spawn_blocking(move || { let _ = std::fs::write(path, bytes); });
 }
 
 fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
