@@ -36,6 +36,7 @@ pub struct AppState {
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     config::load_env();
+    anilist::memo_load();
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with(tracing_subscriber::fmt::layer())

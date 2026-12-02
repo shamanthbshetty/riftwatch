@@ -90,46 +90,11 @@ export function backendMediaUrl(url: string): string {
   return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${url}`;
 }
 
-// Direct sidecar requests via XHR. Tauri overrides window.fetch for IPC, so
-// use XHR to reach the backend; with Access-Control-Allow-Private-Network set
-// on the sidecar (see main.rs) these are fast and reliable.
-function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.timeout = 20000;
-    xhr.open((init?.method || "GET").toUpperCase(), url, true);
-    if (init?.headers) {
-      const h = init.headers as Record<string, string> | Array<[string, string]> | Headers;
-      if (h instanceof Headers) h.forEach((v, k) => xhr.setRequestHeader(k, v));
-      else if (Array.isArray(h)) (h as Array<[string, string]>).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-      else Object.keys(h).forEach((k) => xhr.setRequestHeader(k, (h as Record<string, string>)[k]));
-    }
-    xhr.responseType = "text";
-    xhr.onload = () => {
-      try {
-        const headers = new Headers();
-        xhr.getAllResponseHeaders().split("\r\n").forEach((line) => {
-          const i = line.indexOf(": ");
-          if (i > 0) { const n = line.slice(0, i).trim(); const v = line.slice(i + 2).trim(); if (n && v) try { headers.set(n, v); } catch { /* ignore */ } }
-        });
-        resolve(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
-      } catch (e) { reject(e instanceof Error ? e : new Error(String(e))); }
-    };
-    xhr.onerror = () => reject(new TypeError("Failed to fetch"));
-    xhr.ontimeout = () => reject(new TypeError("sidecar timeout"));
-    if (init?.signal) {
-      const s = init.signal;
-      if (s.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
-      s.addEventListener("abort", () => { try { xhr.abort(); } catch { /* ignore */ } reject(new DOMException("Aborted", "AbortError")); }, { once: true });
-    }
-    xhr.send((init?.body as XMLHttpRequestBodyInit | null) ?? null);
-  });
-}
-
 // Installed once at module load so every fetch("/api/...") call site keeps
 // working unchanged. The window guard is for Next's static prerender pass.
 export function installFetchPatch(): void {
   if (typeof window === "undefined") return;
+  // Start discovery immediately so `backendUrl()` is ready for media srcs.
   void getBackendPort();
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -137,9 +102,9 @@ export function installFetchPatch(): void {
     if (typeof input === "string") url = input;
     else if (input instanceof URL) url = input.href;
     else url = input.url;
+
     if (url.startsWith("/api/")) {
-      const port = await getBackendPort();
-      return nativeFetch(`http://127.0.0.1:${port}${url}`, init);
+      return originalFetch(`http://127.0.0.1:${await getBackendPort()}${url}`, init);
     }
     return originalFetch(input, init);
   };
