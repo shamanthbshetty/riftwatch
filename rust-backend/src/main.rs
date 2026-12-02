@@ -104,7 +104,9 @@ async fn main() {
         .route("/api/top-rated", get(routes::anime_api::top_rated))
         .route("/api/random", get(routes::anime_api::random))
         .route("/api/stream", get(routes::stream::handler))
-        .layer(CorsLayer::permissive())
+        // WebView2 enforces Private Network Access: requests from the
+        // riftwatch:// page to 127.0.0.1 need this header or they stall.
+        .layer(CorsLayer::permissive().allow_private_network(true))
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 

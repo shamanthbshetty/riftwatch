@@ -230,20 +230,6 @@ fn get_backend_port(state: tauri::State<BackendPort>) -> Option<u16> {
     *state.0.lock().unwrap()
 }
 
-#[tauri::command]
-async fn sidecar_fetch(app: tauri::AppHandle, path: String) -> Result<String, String> {
-    let port = app
-        .try_state::<BackendPort>()
-        .and_then(|s| *s.0.lock().unwrap())
-        .ok_or_else(|| "backend port not ready".to_string())?;
-    let url = format!("http://127.0.0.1:{}{}", port, path);
-    let client = reqwest::Client::new();
-    let resp = client.get(&url).send().await.map_err(|e| e.to_string())?;
-    let status = resp.status().as_u16();
-    let body = resp.text().await.map_err(|e| e.to_string())?;
-    Ok(format!("{}|{}", status, body))
-}
-
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SavedWindow {
     x: f64,
@@ -562,7 +548,6 @@ pub fn run() {
         .manage(BackendPort(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
             get_backend_port,
-            sidecar_fetch,
             save_auto_backup,
             reset_window,
             open_external,
