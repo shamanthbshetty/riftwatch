@@ -17,6 +17,16 @@ struct BackendPort(Mutex<Option<u16>>);
 #[derive(Default)]
 struct PendingUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
 
+/// Event the frontend listens to while the installer downloads.
+const UPDATE_PROGRESS_EVENT: &str = "update-progress";
+
+/// How much of the installer has been downloaded so far.
+#[derive(Clone, serde::Serialize)]
+struct UpdateProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
 fn asset_response(asset: tauri::Asset) -> Response<Vec<u8>> {
     Response::builder()
         .header(header::CONTENT_TYPE, asset.mime_type)
@@ -281,7 +291,37 @@ async fn install_update(
     };
     // Stop the sidecar before the installer replaces files in place.
     kill_backend(&app);
-    if let Err(err) = update.download_and_install(|_, _| {}, || {}).await {
+    // Report download progress so the prompt can show a real bar. The
+    // updater hands us the size of each chunk, so we add it up ourselves and
+    // only emit every 64 KB to keep the event stream small.
+    let progress_app = app.clone();
+    let downloaded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let reported = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let downloaded_cb = downloaded.clone();
+    let reported_cb = reported.clone();
+    let result = update
+        .download_and_install(
+            move |chunk, total| {
+                let seen = downloaded_cb
+                    .fetch_add(chunk as u64, std::sync::atomic::Ordering::Relaxed)
+                    + chunk as u64;
+                let last = reported_cb.load(std::sync::atomic::Ordering::Relaxed);
+                if seen - last < 64 * 1024 {
+                    return;
+                }
+                reported_cb.store(seen, std::sync::atomic::Ordering::Relaxed);
+                let _ = progress_app.emit(
+                    UPDATE_PROGRESS_EVENT,
+                    UpdateProgress {
+                        downloaded: seen,
+                        total,
+                    },
+                );
+            },
+            || {},
+        )
+        .await;
+    if let Err(err) = result {
         // Keep the app usable if the install fails.
         if let Ok(child) = spawn_backend(&app) {
             if let Some(state) = app.try_state::<BackendChild>() {

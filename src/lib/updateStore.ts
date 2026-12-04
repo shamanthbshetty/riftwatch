@@ -1,7 +1,8 @@
 "use client";
 
-// Small external store shared by the startup popup and the Settings page.
+// Small external store shared by the startup prompt and the Settings page.
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export interface UpdateInfo {
   version: string;
@@ -10,12 +11,19 @@ export interface UpdateInfo {
   date?: string | null;
 }
 
+/** Progress of the installer download, emitted by the Rust side. */
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+}
+
 export type UpdateStatus =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "available"; info: UpdateInfo }
+  /** An update is on offer. `confirm` is true once the user asked to install. */
+  | { kind: "available"; info: UpdateInfo; confirm: boolean }
   | { kind: "none" }
-  | { kind: "installing" }
+  | { kind: "installing"; downloaded: number; total: number | null }
   | { kind: "error"; message: string };
 
 let state: UpdateStatus = { kind: "idle" };
@@ -105,7 +113,7 @@ export async function checkForUpdate(options?: { manual?: boolean }) {
         const notes = await fetchReleaseNotes(result.version);
         if (notes) result.notes = notes;
       }
-      set({ kind: "available", info: result });
+      set({ kind: "available", info: result, confirm: false });
     } else {
       set({ kind: "none" });
     }
@@ -114,14 +122,49 @@ export async function checkForUpdate(options?: { manual?: boolean }) {
   }
 }
 
+/**
+ * Move the prompt into its "are you sure?" state.
+ *
+ * Installing an update replaces the running application, so it never happens
+ * on a single click — the user confirms a second time. Settings calls this so
+ * it shares one confirmation UI with the startup prompt.
+ */
+export function requestInstall() {
+  if (state.kind !== "available") return;
+  dismissed = false;
+  set({ ...state, confirm: true });
+}
+
+/** Back out of the confirmation without installing. */
+export function cancelInstall() {
+  if (state.kind !== "available") return;
+  set({ ...state, confirm: false });
+}
+
+/**
+ * Download and install the update that was offered.
+ *
+ * The Rust side reports download progress on the `update-progress` event, so
+ * the prompt can show a real bar instead of an indefinite spinner.
+ */
 export async function installUpdate() {
   if (!isTauriApp()) return;
   if (state.kind === "installing") return;
-  set({ kind: "installing" });
+  set({ kind: "installing", downloaded: 0, total: null });
+  let unlisten: UnlistenFn | undefined;
   try {
+    unlisten = await listen<UpdateProgress>("update-progress", (event) => {
+      set({
+        kind: "installing",
+        downloaded: event.payload.downloaded,
+        total: event.payload.total,
+      });
+    });
     await invoke("install_update");
     // The installer relaunches the app; keep the installing state until then.
   } catch (e) {
     set({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    unlisten?.();
   }
 }

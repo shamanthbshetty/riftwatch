@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { exportData, importData, getEpCache, refreshStore, subscribeStore } from "@/lib/storage";
 import { useWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
-import { checkForUpdate, getUpdateSnapshot, installUpdate, isTauriApp, subscribeUpdate } from "@/lib/updateStore";
+import { checkForUpdate, getUpdateSnapshot, isTauriApp, requestInstall, subscribeUpdate } from "@/lib/updateStore";
 
 const RELEASES_URL = "https://github.com/shamanthbshetty/riftwatch/releases";
 
@@ -270,7 +270,9 @@ export default function SettingsPage() {
               </p>
               <button
                 type="button"
-                onClick={() => void installUpdate()}
+                // Installing replaces the running app, so the prompt asks for a
+                // second confirmation instead of installing straight away.
+                onClick={requestInstall}
                 className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
               >
                 Install update

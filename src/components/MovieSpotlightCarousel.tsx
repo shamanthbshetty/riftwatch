@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { MovieResult } from "@/lib/movies";
 import { posterUrl } from "@/lib/movies";
 import { cachedFetch } from "@/lib/cache";
+import { Skeleton } from "./Skeleton";
 
 const TMDB_IMG = "https://image.tmdb.org/t/p";
 
@@ -22,6 +23,7 @@ const GENRE_MAP: Record<number, string> = {
 
 export default function MovieSpotlightCarousel() {
   const [movies, setMovies] = useState<SpotlightMovie[]>([]);
+  const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
@@ -37,7 +39,8 @@ export default function MovieSpotlightCarousel() {
         }));
         setMovies(top);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   // Rapid clicks must not queue multiple slide jumps, and unmounting inside
@@ -97,6 +100,26 @@ export default function MovieSpotlightCarousel() {
     dragRef.current.dragging = false;
   }, []);
 
+  // Reserve the full hero height while loading. Without this the component
+  // rendered nothing, the rails below started at the top of the page, and the
+  // whole layout snapped down 520px when the featured movies arrived.
+  if (loading) {
+    return (
+      <div className="relative h-[520px] w-full select-none overflow-hidden" aria-hidden>
+        <Skeleton className="absolute inset-0 rounded-none" />
+        <div className="absolute bottom-16 left-6 right-6 space-y-4 md:left-[22%]">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-12 w-3/4 max-w-lg" />
+          <Skeleton className="h-4 w-full max-w-xl" />
+          <Skeleton className="h-4 w-2/3 max-w-lg" />
+          <div className="flex gap-3">
+            <Skeleton className="h-10 w-36" />
+            <Skeleton className="h-10 w-28" />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (movies.length === 0) return null;
 
   const item = movies[active];
