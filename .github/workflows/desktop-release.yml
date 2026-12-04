@@ -39,7 +39,7 @@ jobs:
             id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$TAG" \
               -f name="RiftWatch $TAG" \
-              -f body="Installers for Windows, macOS and Linux are attached below. Pick the one for your system." \
+              -f body="See release notes." \
               -F draft=true \
               -F prerelease=false \
               --jq .id)
