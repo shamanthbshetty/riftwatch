@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 use crate::AppState;
-use crate::anilist::anilist_post;
+use crate::anilist::{anilist_post, memo_get, memo_set};
 
 #[derive(Deserialize)]
 pub struct Q { pub id: Option<String>, pub title: Option<String> }
@@ -497,6 +497,13 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
     }
     let title_param = q.title.clone();
 
+    // Persisted cache: episode metadata changes rarely. A revisit (or an app
+    // restart) is instant instead of re-running every upstream lookup.
+    let cache_key = format!("episodes|{}|{}", id, title_param.as_deref().unwrap_or(""));
+    if let Some(hit) = memo_get(&cache_key, Duration::from_secs(30 * 60)) {
+        return (StatusCode::OK, Json(hit)).into_response();
+    }
+
     // 1. AllAnime getShow
     let mut show: Option<ShowDetail> = None;
     let mut mal_id = String::new();
@@ -603,7 +610,9 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
         Some(s) => {
             let mut out = s.clone();
             out.mal_id = if mal_id.is_empty() { s.mal_id.clone() } else { mal_id.clone() };
-            (StatusCode::OK, Json(serde_json::to_value(&out).unwrap())).into_response()
+            let value = serde_json::to_value(&out).unwrap_or_default();
+            memo_set(&cache_key, value.clone());
+            (StatusCode::OK, Json(value)).into_response()
         }
         None => match upstream_error {
             // We could not prove the id is wrong — say so instead of 404.

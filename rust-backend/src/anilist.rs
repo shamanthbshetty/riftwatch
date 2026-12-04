@@ -72,7 +72,7 @@ fn memo_persist(store: &HashMap<String, (Instant, Value)>) {
     tokio::task::spawn_blocking(move || { let _ = std::fs::write(path, bytes); });
 }
 
-fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
+pub fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
     let store = MEMO.lock().unwrap();
     store
         .get(key)
@@ -80,7 +80,7 @@ fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
         .map(|(_, v)| v.clone())
 }
 
-fn memo_set(key: &str, value: Value) {
+pub fn memo_set(key: &str, value: Value) {
     let mut store = MEMO.lock().unwrap();
     if store.len() >= MEMO_MAX {
         if let Some(oldest) = store.iter().min_by_key(|(_, v)| v.0).map(|(k, _)| k.clone()) {

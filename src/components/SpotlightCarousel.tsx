@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cachedFetch } from "@/lib/cache";
+import { Skeleton } from "./Skeleton";
 
 interface SpotlightItem {
   _id: string;
@@ -18,6 +19,7 @@ interface SpotlightItem {
 
 export default function SpotlightCarousel() {
   const [shows, setShows] = useState<SpotlightItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
@@ -28,7 +30,8 @@ export default function SpotlightCarousel() {
       .then((data) => {
         if (Array.isArray(data)) setShows(data.slice(0, 7));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   // Rapid clicks must not queue multiple slide jumps (three fast clicks used
@@ -92,6 +95,24 @@ export default function SpotlightCarousel() {
     dragRef.current.dragging = false;
   }, []);
 
+  // Reserve the full hero height while loading so sections below never jump.
+  if (loading) {
+    return (
+      <div className="relative h-[520px] w-full select-none overflow-hidden" aria-hidden>
+        <Skeleton className="absolute inset-0 rounded-none" />
+        <div className="absolute bottom-16 left-6 right-6 space-y-4 md:left-[22%]">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-12 w-3/4 max-w-lg" />
+          <Skeleton className="h-4 w-full max-w-xl" />
+          <Skeleton className="h-4 w-2/3 max-w-lg" />
+          <div className="flex gap-3">
+            <Skeleton className="h-10 w-36" />
+            <Skeleton className="h-10 w-28" />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (shows.length === 0) return null;
 
   const item = shows[active];

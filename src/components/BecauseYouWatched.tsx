@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import MediaCard from "./MediaCard";
+import RailSkeleton from "./RailSkeleton";
 import Rail from "./Rail";
 import SectionHeader from "./SectionHeader";
 import { useAllHistory, useWatchlistItems } from "@/lib/useWatchlists";
@@ -117,7 +118,7 @@ export default function BecauseYouWatched() {
     };
   }, [history, watchedIds, watchedTitles]);
 
-  if (loading) return null;
+  if (loading) return <RailSkeleton />;
   if (recs.length === 0) return null;
 
   return (
