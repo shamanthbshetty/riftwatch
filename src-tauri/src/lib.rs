@@ -4,7 +4,7 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Position, RunEvent, Size,
     WindowEvent,
 };
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 use tauri_plugin_updater::UpdaterExt;
@@ -228,6 +228,42 @@ fn kill_backend(app: &AppHandle) {
 #[tauri::command]
 fn get_backend_port(state: tauri::State<BackendPort>) -> Option<u16> {
     *state.0.lock().unwrap()
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| {
+        serde_json::json!({
+            "version": u.version,
+            "currentVersion": u.current_version,
+            "notes": u.body,
+            "date": u.date.map(|d| d.to_string()),
+        })
+    }))
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No update available".to_string())?;
+    // Stop the sidecar before the installer replaces files in place.
+    kill_backend(&app);
+    if let Err(err) = update.download_and_install(|_, _| {}, || {}).await {
+        // Keep the app usable if the install fails.
+        if let Ok(child) = spawn_backend(&app) {
+            if let Some(state) = app.try_state::<BackendChild>() {
+                *state.0.lock().unwrap() = Some(child);
+            }
+        }
+        return Err(err.to_string());
+    }
+    Ok(())
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -548,6 +584,8 @@ pub fn run() {
         .manage(BackendPort(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
             get_backend_port,
+            check_update,
+            install_update,
             save_auto_backup,
             reset_window,
             open_external,
@@ -606,65 +644,8 @@ pub fn run() {
                 *state.0.lock().unwrap() = Some(child);
             }
 
-            // Phase 8: check GitHub Releases once at startup for a signed update.
-            // Skip in dev builds so a local `tauri dev` session is never asked to
-            // replace itself with a released installer.
-            if cfg!(debug_assertions) {
-                log::debug!("skipping update check in debug builds");
-                return Ok(());
-            }
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let updater = match handle.updater() {
-                    Ok(updater) => updater,
-                    Err(err) => {
-                        log::debug!("updater unavailable: {err}");
-                        return;
-                    }
-                };
-                let update = match updater.check().await {
-                    Ok(Some(update)) => update,
-                    Ok(None) => return,
-                    Err(err) => {
-                        log::debug!("update check failed: {err}");
-                        return;
-                    }
-                };
-
-                let install = handle
-                    .dialog()
-                    .message(format!(
-                        "RiftWatch {} is available. Install it now?",
-                        update.version
-                    ))
-                    .title("Update available")
-                    .buttons(MessageDialogButtons::OkCancelCustom(
-                        "Install".to_string(),
-                        "Later".to_string(),
-                    ))
-                    .blocking_show();
-
-                if !install {
-                    return;
-                }
-
-                // The Windows installer replaces files in place, so stop the
-                // sidecar first or the relaunched app will find the port taken.
-                kill_backend(&handle);
-                if let Err(err) = update.download_and_install(|_, _| {}, || {}).await {
-                    log::error!("update install failed: {err}");
-                    // Bring the backend back so the app stays usable.
-                    match spawn_backend(&handle) {
-                        Ok(child) => {
-                            if let Some(state) = handle.try_state::<BackendChild>() {
-                                *state.0.lock().unwrap() = Some(child);
-                            }
-                        }
-                        Err(err) => log::error!("failed to restart backend: {err}"),
-                    }
-                }
-            });
-
+            // Update checks are driven from the frontend (check_update /
+            // install_update) so the prompt matches the app's own design.
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { exportData, importData, getEpCache, refreshStore, subscribeStore } from "@/lib/storage";
 import { useWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
+import { checkForUpdate, getUpdateSnapshot, installUpdate, subscribeUpdate } from "@/lib/updateStore";
 
 const RELEASES_URL = "https://github.com/shamanthbshetty/riftwatch/releases";
 
@@ -26,6 +27,7 @@ export default function SettingsPage() {
     url: string;
     date: string;
   } | null>(null);
+  const updateStatus = useSyncExternalStore(subscribeUpdate, getUpdateSnapshot, getUpdateSnapshot);
 
   useEffect(() => {
     let cancelled = false;
@@ -222,6 +224,55 @@ export default function SettingsPage() {
             <span className="text-text-secondary">Close overlay</span>
             <kbd className="px-2 py-0.5 bg-surface-hover border border-border rounded text-xs font-mono text-text-muted">ESC</kbd>
           </div>
+        </div>
+      </section>
+
+      {/* Software update */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+          Software Update
+        </h2>
+        <div className="bg-surface rounded-xl p-4 space-y-3 border border-border/50">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-foreground">Check for updates</p>
+              <p className="text-xs text-text-secondary">
+                {updateStatus.kind === "available"
+                  ? `RiftWatch ${updateStatus.info.version} is available`
+                  : updateStatus.kind === "checking"
+                    ? "Checking…"
+                    : updateStatus.kind === "none"
+                      ? "You're up to date"
+                      : updateStatus.kind === "error"
+                        ? updateStatus.message
+                        : updateStatus.kind === "installing"
+                          ? "Installing…"
+                          : "Check GitHub for a newer version"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void checkForUpdate()}
+              disabled={updateStatus.kind === "checking" || updateStatus.kind === "installing"}
+              className="rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
+            >
+              Check now
+            </button>
+          </div>
+          {updateStatus.kind === "available" && (
+            <div className="flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+              <p className="text-xs text-text-secondary">
+                {updateStatus.info.notes?.slice(0, 120) ?? "A newer version is ready."}
+              </p>
+              <button
+                type="button"
+                onClick={() => void installUpdate()}
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+              >
+                Install update
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
