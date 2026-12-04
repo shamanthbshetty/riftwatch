@@ -28,6 +28,15 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
+          # The changelog lives in .github/release-body.md so the release body
+          # and the updater feed can never drift apart. It must be written
+          # before tagging — the release notes are part of the release.
+          BODY_FILE=".github/release-body.md"
+          if [ ! -f "$BODY_FILE" ]; then
+            echo "::error::missing $BODY_FILE — write the changelog before tagging" >&2
+            exit 1
+          fi
+          BODY=$(cat "$BODY_FILE")
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id 2>/dev/null || true)
           # gh writes error JSON to stdout on 404 — only accept a numeric id.
           case "$existing" in
@@ -39,7 +48,7 @@ jobs:
             id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$TAG" \
               -f name="RiftWatch $TAG" \
-              -f body="See release notes." \
+              -f body="$BODY" \
               -F draft=true \
               -F prerelease=false \
               --jq .id)
@@ -147,6 +156,18 @@ jobs:
             echo "APPLE_TEAM_ID=$APPLE_TEAM_ID_SECRET" >> "$GITHUB_ENV"
           fi
 
+      - name: Read release body
+        id: relbody
+        shell: bash
+        run: |
+          set -euo pipefail
+          # `releaseBody` is what lands in latest.json's "notes" field, which
+          # is what the in-app update prompt displays. Keep it in step with the
+          # published release body.
+          echo "body<<RW_EOF" >> "$GITHUB_OUTPUT"
+          cat .github/release-body.md >> "$GITHUB_OUTPUT"
+          echo "RW_EOF" >> "$GITHUB_OUTPUT"
+
       - name: Build and upload installer
         uses: tauri-apps/tauri-action@v0
         env:
@@ -159,6 +180,8 @@ jobs:
           releaseDraft: true
           retryAttempts: 2
           updaterJsonPreferNsis: ${{ matrix.prefer_nsis }}
+          releaseBody: ${{ steps.relbody.outputs.body }}
+          body_path: .github/release-body.md
           args: --config src-tauri/tauri.updater.conf.json
 
   publish:
