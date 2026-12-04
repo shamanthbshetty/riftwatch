@@ -7,6 +7,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::config::{env_list, env_str, normalize_base};
+use crate::subtitles::{resolve_tracks, RawTrack};
 use crate::title_score::rank_candidates;
 
 const AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
@@ -188,26 +189,29 @@ async fn get_anizone_stream(
         .filter(|s| !s.is_empty())
         .unwrap_or("https://anizone.to/");
 
-    let mut subtitles: Vec<Value> = Vec::new();
+    // The upstream "lang" field is the only language hint here. Derive a real
+    // BCP-47 tag from it instead of tagging every track as English.
+    let mut raw_tracks: Vec<RawTrack> = Vec::new();
     if let Some(arr) = sources_data["data"]["subtitles"].as_array() {
         for s in arr {
             let s_url = s.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if s_url.is_empty() {
+                continue;
+            }
             let label = s
                 .get("lang")
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.is_empty())
                 .unwrap_or("Subtitles");
-            subtitles.push(json!({
-                "label": label,
-                "url": format!(
-                    "/api/movies/subtitle-proxy?url={}&referer={}",
-                    urlencoding::encode(s_url),
-                    urlencoding::encode(referer)
-                ),
-                "srclang": "en",
-            }));
+            raw_tracks.push(RawTrack::new(
+                label,
+                s_url,
+                None,
+                Some(referer.to_string()),
+            ));
         }
     }
+    let subtitles = resolve_tracks(client, raw_tracks).await;
 
     Some(json!({
         "embedUrl": "",
@@ -291,10 +295,13 @@ async fn get_animeheaven_stream(
         "/api/movies/m3u8-proxy"
     };
 
-    let mut subtitles: Vec<Value> = Vec::new();
+    let mut raw_tracks: Vec<RawTrack> = Vec::new();
     if let Some(arr) = sources_data["data"]["subtitles"].as_array() {
         for s in arr {
             let s_url = s.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if s_url.is_empty() {
+                continue;
+            }
             let label = s
                 .get("label")
                 .and_then(|v| v.as_str())
@@ -305,19 +312,21 @@ async fn get_animeheaven_stream(
                         .filter(|l| !l.is_empty())
                 })
                 .unwrap_or("Subtitles");
-            let lang = s.get("lang").and_then(|v| v.as_str()).unwrap_or("en");
-            let srclang: String = lang.chars().take(2).collect::<String>().to_lowercase();
-            subtitles.push(json!({
-                "label": label,
-                "url": format!(
-                    "/api/movies/subtitle-proxy?url={}&referer={}",
-                    urlencoding::encode(s_url),
-                    urlencoding::encode(referer)
-                ),
-                "srclang": srclang,
-            }));
+            // "eng"/"English" both work as the language hint here.
+            let lang = s
+                .get("lang")
+                .and_then(|v| v.as_str())
+                .filter(|l| !l.is_empty())
+                .map(|l| l.to_string());
+            raw_tracks.push(RawTrack::new(
+                label,
+                s_url,
+                lang,
+                Some(referer.to_string()),
+            ));
         }
     }
+    let subtitles = resolve_tracks(client, raw_tracks).await;
 
     Some(json!({
         "embedUrl": "",

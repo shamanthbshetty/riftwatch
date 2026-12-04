@@ -18,6 +18,7 @@ mod allanime_client;
 mod title_score;
 mod movie_providers;
 mod scrapers;
+mod subtitles;
 
 #[derive(Clone)]
 pub struct AppState {

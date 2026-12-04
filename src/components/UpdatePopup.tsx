@@ -4,6 +4,26 @@ import { useEffect, useSyncExternalStore } from "react";
 import { checkForUpdate, dismissUpdate, getUpdateSnapshot, installUpdate, isUpdateDismissed, subscribeUpdate } from "@/lib/updateStore";
 
 /**
+ * Turn the release body's markdown into plain lines the popup can show
+ * without a markdown renderer: strip headings/emphasis, keep bullet order.
+ */
+function formatNotes(notes: string): string {
+  return notes
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\s*#{1,6}\s*/, "")
+        .replace(/\*\*/g, "")
+        .replace(/__/g, "")
+        .replace(/^\s*[-*]\s+/, "• ")
+        .trimEnd(),
+    )
+    .filter((line, i, all) => line.length > 0 || (i > 0 && all[i - 1].length > 0))
+    .join("\n")
+    .trim();
+}
+
+/**
  * Themed in-app update prompt. Replaces Tauri's native dialog: checks once on
  * startup, shows a styled modal, and remembers a dismissal for this session so
  * it doesn't nag again until the user looks for it in Settings.
@@ -50,9 +70,9 @@ export default function UpdatePopup() {
           </div>
         </div>
 
-        {status.info.notes && (
+        {status.info.notes && formatNotes(status.info.notes) && (
           <pre className="mt-4 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-background/60 p-3 text-xs leading-relaxed text-text-secondary">
-            {status.info.notes}
+            {formatNotes(status.info.notes)}
           </pre>
         )}
 

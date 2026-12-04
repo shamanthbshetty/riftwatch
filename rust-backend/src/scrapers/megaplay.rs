@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use crate::safe_url::is_safe_url;
+use crate::subtitles::{resolve_tracks, RawTrack};
 
 const AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const MEGA_ENC_KEY: &str = "i?LMTAx0Q6,:}50U";
@@ -175,9 +176,10 @@ async fn get_sources_result(
     }
     let mp_origin = format!("{}/", origin);
 
-    // Track files carry a language code in their path (track_1_ara.vtt);
-    // upstream labels don't.
-    let mut subtitles: Vec<Value> = Vec::new();
+    // Track files carry a language code in their path (track_1_ara.vtt) and
+    // upstream labels often don't. Normalise both into a real BCP-47 tag
+    // ("ara" -> "ar") and drop tracks whose file turns out to be empty.
+    let mut raw_tracks: Vec<RawTrack> = Vec::new();
     if let Some(tracks) = j.get("tracks").and_then(|t| t.as_array()) {
         for t in tracks {
             let f = t.get("file").and_then(|v| v.as_str()).unwrap_or("");
@@ -193,21 +195,16 @@ async fn get_sources_result(
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("Subtitles");
-            let srclang = RE_TRACK_LANG
-                .captures(f)
-                .map(|c| c[1].to_lowercase())
-                .unwrap_or_else(|| "en".to_string());
-            subtitles.push(json!({
-                "label": label,
-                "url": format!(
-                    "/api/movies/subtitle-proxy?url={}&referer={}",
-                    urlencoding::encode(f),
-                    urlencoding::encode(&mp_origin)
-                ),
-                "srclang": srclang,
-            }));
+            let code = RE_TRACK_LANG.captures(f).map(|c| c[1].to_string());
+            raw_tracks.push(RawTrack::new(
+                label,
+                f,
+                code,
+                Some(mp_origin.clone()),
+            ));
         }
     }
+    let subtitles = resolve_tracks(client, raw_tracks).await;
 
     let mut out = Map::new();
     out.insert("playerName".into(), json!("Megaplay"));

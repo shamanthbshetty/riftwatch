@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { exportData, importData, getEpCache, refreshStore, subscribeStore } from "@/lib/storage";
 import { useWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
-import { checkForUpdate, getUpdateSnapshot, installUpdate, subscribeUpdate } from "@/lib/updateStore";
+import { checkForUpdate, getUpdateSnapshot, installUpdate, isTauriApp, subscribeUpdate } from "@/lib/updateStore";
 
 const RELEASES_URL = "https://github.com/shamanthbshetty/riftwatch/releases";
 
@@ -237,29 +237,33 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm font-medium text-foreground">Check for updates</p>
               <p className="text-xs text-text-secondary">
-                {updateStatus.kind === "available"
-                  ? `RiftWatch ${updateStatus.info.version} is available`
-                  : updateStatus.kind === "checking"
-                    ? "Checking…"
-                    : updateStatus.kind === "none"
-                      ? "You're up to date"
-                      : updateStatus.kind === "error"
-                        ? updateStatus.message
-                        : updateStatus.kind === "installing"
-                          ? "Installing…"
-                          : "Check GitHub for a newer version"}
+                {!isTauriApp()
+                  ? "Updates are handled by the desktop app"
+                  : updateStatus.kind === "available"
+                    ? `RiftWatch ${updateStatus.info.version} is available`
+                    : updateStatus.kind === "checking"
+                      ? "Checking…"
+                      : updateStatus.kind === "none"
+                        ? "You're up to date"
+                        : updateStatus.kind === "error"
+                          ? updateStatus.message
+                          : updateStatus.kind === "installing"
+                            ? "Installing…"
+                            : "Check GitHub for a newer version"}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => void checkForUpdate()}
-              disabled={updateStatus.kind === "checking" || updateStatus.kind === "installing"}
+              // `manual` clears an earlier "Later", so the prompt can come back
+              // once the user comes looking for it.
+              onClick={() => void checkForUpdate({ manual: true })}
+              disabled={!isTauriApp() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
               className="rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
             >
               Check now
             </button>
           </div>
-          {updateStatus.kind === "available" && (
+          {isTauriApp() && updateStatus.kind === "available" && (
             <div className="flex items-center justify-between gap-3 border-t border-border/50 pt-3">
               <p className="text-xs text-text-secondary">
                 {updateStatus.info.notes?.slice(0, 120) ?? "A newer version is ready."}

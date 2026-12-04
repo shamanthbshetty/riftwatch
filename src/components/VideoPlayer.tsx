@@ -54,6 +54,63 @@ interface LevelInfo {
   label: string;
 }
 
+interface SubtitleTrack {
+  label: string;
+  url: string;
+  srclang?: string;
+}
+
+/**
+ * Rank a subtitle track for auto-selection.
+ *
+ * 0 = plain English, 1 = English but forced/SDH, 2 = anything else.
+ *
+ * The `eng` fallback covers older cached provider payloads that still carry
+ * the invalid three-letter code; `und` (unknown) deliberately does not count
+ * as English.
+ */
+function subtitleRank(s: SubtitleTrack): number {
+  const lang = (s.srclang || "").trim().toLowerCase();
+  const label = (s.label || "").trim().toLowerCase();
+  const english =
+    lang === "en" ||
+    lang.startsWith("en-") ||
+    lang.startsWith("eng") ||
+    label.includes("english");
+  if (!english) return 2;
+  if (
+    label.includes("forced") ||
+    label.includes("sdh") ||
+    label.includes("dubtitle")
+  ) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Pick the subtitle track to show when the user has not chosen one.
+ *
+ * Providers do not order their tracks by language — the first entry is often
+ * Arabic or a Forced variant — so "just use index 0" regularly picked a
+ * non-English track. Prefer a plain English track, then a forced/SDH English
+ * one, and only fall back to the provider's first track when there is no
+ * English at all.
+ */
+function pickAutoCaption(subs: SubtitleTrack[]): number {
+  if (subs.length === 0) return -1;
+  let best = -1;
+  let bestRank = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < subs.length; i++) {
+    const rank = subtitleRank(subs[i]);
+    if (rank < bestRank) {
+      best = i;
+      bestRank = rank;
+    }
+  }
+  return best >= 0 ? best : 0;
+}
+
 /** Progress-bar geometry of a pointer event, as a 0..1 fraction. */
 function fracFromEvent(
   e: { clientX: number },
@@ -164,6 +221,8 @@ export default function VideoPlayer({
   useEffect(() => { skipOutroRef.current = skipOutro; }, [skipOutro]);
 
   const subtitlesKey = useMemo(() => (subtitles ?? []).map((s) => s.url).join("|"), [subtitles]);
+  // Which track to show when the user has not picked one: English first.
+  const autoCaptionIdx = useMemo(() => pickAutoCaption(subtitles ?? []), [subtitles]);
 
   /* ------- UI state ------- */
   const [playing, setPlaying] = useState(false);
@@ -454,7 +513,7 @@ export default function VideoPlayer({
     const v = videoRef.current;
     if (!v) return;
     const has = (subtitles ?? []).length > 0;
-    const idx = captionChoice ?? (has ? 0 : -1);
+    const idx = captionChoice ?? (has ? autoCaptionIdx : -1);
     // Compute the active cue text straight from the cue timings instead of
     // trusting `activeCues` alone: Chrome only recalculates the active set on
     // timeupdate ticks, so right after a seek the overlay could briefly show
@@ -517,7 +576,7 @@ export default function VideoPlayer({
       if (prev) prev.removeEventListener("cuechange", onCueChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subtitlesKey, captionChoice, captionOffset]);
+  }, [subtitlesKey, captionChoice, captionOffset, autoCaptionIdx]);
 
   /* ------- video element event wiring ------- */
   useEffect(() => {
@@ -999,7 +1058,7 @@ export default function VideoPlayer({
   const previewTime = preview !== null ? preview * durationSafe : null;
   const volIcon = muted || volume === 0 ? Icon.muted : volume < 0.5 ? Icon.volLow : Icon.volHigh;
   const captionLabels = subtitles ?? [];
-  const activeCaptionIdx = captionChoice ?? (captionLabels.length > 0 ? 0 : -1);
+  const activeCaptionIdx = captionChoice ?? (captionLabels.length > 0 ? autoCaptionIdx : -1);
 
   const controlsVisible = controlsOn || !playing;
 
@@ -1409,7 +1468,7 @@ export default function VideoPlayer({
           <div className="flex-1" />
 
           <button
-            onClick={() => setCaptionTrack(activeCaptionIdx >= 0 ? -1 : 0)}
+            onClick={() => setCaptionTrack(activeCaptionIdx >= 0 ? -1 : autoCaptionIdx)}
             disabled={captionLabels.length === 0}
             className={`rounded p-1.5 transition disabled:cursor-not-allowed disabled:text-white/30 ${captionLabels.length === 0 ? "" : activeCaptionIdx >= 0 ? "text-red-500 hover:bg-white/10" : "hover:bg-white/10"}`}
             aria-label="Toggle subtitles"

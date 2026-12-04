@@ -27,6 +27,16 @@ function set(next: UpdateStatus) {
   listeners.forEach((fn) => fn());
 }
 
+/**
+ * True when we are running inside the Tauri desktop shell.
+ *
+ * The web build (GitHub Pages) has no updater — calling `invoke` there throws,
+ * so every entry point checks this first.
+ */
+export function isTauriApp(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
 export function subscribeUpdate(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
@@ -45,8 +55,17 @@ export function isUpdateDismissed() {
   return dismissed;
 }
 
-export async function checkForUpdate() {
+/**
+ * Ask GitHub whether a newer release exists.
+ *
+ * `manual` marks a check the user explicitly asked for (Settings). It clears
+ * an earlier "Later", so the prompt can come back once the user goes looking
+ * for it.
+ */
+export async function checkForUpdate(options?: { manual?: boolean }) {
+  if (!isTauriApp()) return;
   if (state.kind === "checking" || state.kind === "installing") return;
+  if (options?.manual) dismissed = false;
   set({ kind: "checking" });
   try {
     const result = await invoke<UpdateInfo | null>("check_update");
@@ -58,6 +77,7 @@ export async function checkForUpdate() {
 }
 
 export async function installUpdate() {
+  if (!isTauriApp()) return;
   if (state.kind === "installing") return;
   set({ kind: "installing" });
   try {

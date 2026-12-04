@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 use crate::config;
+use crate::subtitles::{resolve_tracks, RawTrack};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
 
@@ -83,30 +84,29 @@ async fn get_vidlink_stream(
         .filter(|u| !u.is_empty())
         .map(String::from);
 
-    let subtitles = data
-        .get("subtitles")
-        .and_then(|s| s.as_array())
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .filter(|s| matches!(s["url"].as_str(), Some(u) if !u.is_empty()))
-        .map(|s| {
+    // VidLink gives a `lang` field ("en", "English", "Arabic"). Truncating it
+    // to two characters produced "sp" for Spanish and "ge" for German, so
+    // derive a proper BCP-47 tag instead.
+    let mut raw_tracks: Vec<RawTrack> = Vec::new();
+    if let Some(arr) = data.get("subtitles").and_then(|s| s.as_array()) {
+        for s in arr {
+            let url = s["url"].as_str().unwrap_or("");
+            if url.is_empty() {
+                continue;
+            }
             let label = s["name"]
                 .as_str()
                 .filter(|v| !v.is_empty())
                 .or_else(|| s["lang"].as_str().filter(|v| !v.is_empty()))
                 .unwrap_or("Subtitles");
-            let lang = s["lang"].as_str().filter(|v| !v.is_empty()).unwrap_or("en");
-            json!({
-                "label": label,
-                "url": format!(
-                    "/api/movies/subtitle-proxy?url={}",
-                    encode_component(s["url"].as_str().unwrap_or_default())
-                ),
-                "srclang": lang.chars().take(2).collect::<String>().to_lowercase(),
-            })
-        })
-        .collect();
+            let lang = s["lang"]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .map(|v| v.to_string());
+            raw_tracks.push(RawTrack::new(label, url, lang, None));
+        }
+    }
+    let subtitles = resolve_tracks(client, raw_tracks).await;
 
     VidLink { stream_url, subtitles }
 }

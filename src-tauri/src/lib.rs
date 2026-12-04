@@ -11,6 +11,11 @@ use tauri_plugin_updater::UpdaterExt;
 
 struct BackendChild(Mutex<Option<CommandChild>>);
 struct BackendPort(Mutex<Option<u16>>);
+/// The update found by the last `check_update` call, kept so `install_update`
+/// can install exactly what the user was shown instead of asking the feed a
+/// second time (which could report a different or missing release).
+#[derive(Default)]
+struct PendingUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
 
 fn asset_response(asset: tauri::Asset) -> Response<Vec<u8>> {
     Response::builder()
@@ -231,27 +236,49 @@ fn get_backend_port(state: tauri::State<BackendPort>) -> Option<u16> {
 }
 
 #[tauri::command]
-async fn check_update(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
+async fn check_update(
+    app: tauri::AppHandle,
+    pending: tauri::State<'_, PendingUpdate>,
+) -> Result<Option<serde_json::Value>, String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
-    Ok(update.map(|u| {
-        serde_json::json!({
-            "version": u.version,
-            "currentVersion": u.current_version,
-            "notes": u.body,
-            "date": u.date.map(|d| d.to_string()),
-        })
-    }))
+    let Some(update) = update else {
+        *pending.0.lock().unwrap() = None;
+        return Ok(None);
+    };
+    let payload = serde_json::json!({
+        "version": update.version,
+        "currentVersion": update.current_version,
+        "notes": update.body,
+        "date": update.date.map(|d| d.to_string()),
+    });
+    // Remember it so `install_update` installs exactly what we just showed.
+    *pending.0.lock().unwrap() = Some(update);
+    Ok(Some(payload))
 }
 
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "No update available".to_string())?;
+async fn install_update(
+    app: tauri::AppHandle,
+    pending: tauri::State<'_, PendingUpdate>,
+) -> Result<(), String> {
+    // Prefer the update the user was shown. Only fall back to asking the
+    // feed again when we have nothing pending (e.g. the app restarted between
+    // the check and the click).
+    // Take the pending update out of the mutex first: holding the guard
+    // across an `.await` would make this future non-Send.
+    let pending_update = pending.0.lock().unwrap().take();
+    let update = match pending_update {
+        Some(update) => update,
+        None => {
+            let updater = app.updater().map_err(|e| e.to_string())?;
+            updater
+                .check()
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "No update available".to_string())?
+        }
+    };
     // Stop the sidecar before the installer replaces files in place.
     kill_backend(&app);
     if let Err(err) = update.download_and_install(|_, _| {}, || {}).await {
@@ -582,6 +609,7 @@ pub fn run() {
         })
         .manage(BackendChild(Mutex::new(None)))
         .manage(BackendPort(Mutex::new(None)))
+        .manage(PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             get_backend_port,
             check_update,
