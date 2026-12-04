@@ -45,6 +45,8 @@ interface VideoPlayerProps {
   autoSkip?: boolean;
   /** Dub sources often carry English subs; start with captions off. */
   subtitlesDefaultOff?: boolean;
+  /** HLS audio rendition to select (e.g. "en" for a real English dub track). */
+  audioTrack?: string;
 }
 
 interface LevelInfo {
@@ -112,6 +114,7 @@ export default function VideoPlayer({
   skipOutro,
   autoSkip,
   subtitlesDefaultOff,
+  audioTrack,
   storageKey,
   nextLabel,
   onNext,
@@ -290,6 +293,22 @@ export default function VideoPlayer({
         // again" regression. Instance property, not a config option.
         hls.subtitleDisplay = false;
 
+        // Real dubs sometimes share the sub HLS file but carry English as a
+        // separate audio rendition. Select it automatically when requested.
+        if (audioTrack) {
+          const selectAudio = () => {
+            if (!hls) return;
+            const idx = (hls.audioTracks ?? []).findIndex((t) => {
+              const lang = (t.lang ?? "").toLowerCase();
+              const name = (t.name ?? "").toLowerCase();
+              return lang.startsWith(audioTrack.toLowerCase()) || name.includes(audioTrack.toLowerCase());
+            });
+            if (idx >= 0) hls.audioTrack = idx;
+          };
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, selectAudio);
+          hls.on(Hls.Events.MANIFEST_PARSED, selectAudio);
+        }
+
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (cancelled || !hls) return;
           const list = (hls.levels ?? [])
@@ -411,7 +430,7 @@ export default function VideoPlayer({
       video.removeAttribute("src");
       try { video.load(); } catch { /* not attached */ }
     };
-  }, [src, subtitlesKey]);
+  }, [src, subtitlesKey, audioTrack]);
 
   /* ------- caption track state ------- */
   // The user's explicit caption choice (null = default, first track). All

@@ -29,6 +29,7 @@ interface Source {
   outro?: { start: number; end: number };
   downloads?: { sourceName: string; downloadUrl: string };
   note?: string;
+  audioTrack?: string;
 }
 
 interface ShowInfo {
@@ -741,6 +742,7 @@ function WatchContent() {
                 nextLabel={hasNextEp ? nextEpLabel : undefined}
                 skipIntro={sources[selectedSource]?.intro ?? skip?.intro ?? null}
                 skipOutro={sources[selectedSource]?.outro ?? skip?.outro ?? null}
+                audioTrack={sources[selectedSource]?.audioTrack}
                 autoSkip={autoSkipOn}
                 subtitlesDefaultOff={mode === "dub"}
               />

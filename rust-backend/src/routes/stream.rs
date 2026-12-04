@@ -5,6 +5,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -55,7 +56,7 @@ fn note_failure(key: &str) {
 // Per-provider timeout: one hanging upstream (Anizone has been seen hanging
 // 15s+ on specific queries) must not stall the whole server list — the
 // negative cache above already guards repeat visits.
-const PROVIDER_TIMEOUT: Duration = Duration::from_secs(10);
+const PROVIDER_TIMEOUT: Duration = Duration::from_secs(20);
 
 async fn with_provider_timeout<F, T>(fut: F, label: &str, fallback: T) -> T
 where
@@ -270,6 +271,9 @@ fn push_source(r: &Value, wants_dub: bool, seen: &mut HashSet<String>, out: &mut
     if truthy(r.get("outro")) {
         obj.insert("outro".into(), r["outro"].clone());
     }
+    if let Some(track) = r["audioTrack"].as_str() {
+        obj.insert("audioTrack".into(), json!(track));
+    }
     out.push(Value::Object(obj));
 }
 
@@ -367,7 +371,17 @@ async fn resolve_sources(
     // the most subtitle tracks and skip windows), Aniwatch second as failover.
     for k in &anikoto {
         let key = source_media_key(k);
+        let embed = k["embedUrl"].as_str().unwrap_or("").trim_end_matches('/').to_string();
         if wants_dub && sub_media.contains(&key) {
+            // Providers like Anikoto use ONE m3u8 with separate Japanese and
+            // English audio renditions for sub/dub. The shared media key is not
+            // a fake dub when the embed is explicitly labelled /dub — keep it
+            // and tell the player to select the English audio track.
+            if embed.ends_with("/dub") {
+                let mut tagged = k.clone();
+                tagged["audioTrack"] = json!("en");
+                push_source(&tagged, wants_dub, &mut seen_media, &mut sources);
+            }
             continue;
         }
         push_source(k, wants_dub, &mut seen_media, &mut sources);

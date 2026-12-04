@@ -202,9 +202,10 @@ async fn resolve_from_mirror(
             Ok(src) => return Ok(src),
             Err(e) => {
                 last_error = trunc(&e, 90);
-                // rank 0 = exact title match. Walking past it would hand back a
-                // spin-off/season as if it were the requested show.
-                if *rank == 0 {
+                // If the exact title match (rank 0) fails with "Episode X not found",
+                // it likely means this is a multi-season show where the first result
+                // is season 1 but we need season 2+. Continue to next candidates.
+                if *rank == 0 && !last_error.contains("not found") {
                     break;
                 }
             }
