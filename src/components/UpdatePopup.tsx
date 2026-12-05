@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   cancelInstall,
   checkForUpdate,
@@ -48,6 +48,14 @@ function formatBytes(bytes: number): string {
  */
 export default function UpdatePopup() {
   const status = useSyncExternalStore(subscribeUpdate, getUpdateSnapshot, getUpdateSnapshot);
+
+  // One quiet check shortly after startup. Settings has its own explicit
+  // "Check now", and a "Later" dismissal lasts for this session only.
+  useEffect(() => {
+    if (isUpdateDismissed()) return;
+    const t = setTimeout(() => { void checkForUpdate(); }, 2500);
+    return () => clearTimeout(t);
+  }, []);
 
   if (status.kind === "idle" || status.kind === "checking" || status.kind === "none") {
     return null;
