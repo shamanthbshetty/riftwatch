@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::http::{header, Response, StatusCode};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Position, RunEvent, Size,
@@ -250,7 +251,14 @@ async fn check_update(
     app: tauri::AppHandle,
     pending: tauri::State<'_, PendingUpdate>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    // GitHub's asset CDN resolves to several IPs; on networks where one is
+    // unreachable the default connect timeout stalls the check for ~20s
+    // before reqwest tries the next one. Fail over quickly instead.
+    let updater = app
+        .updater_builder()
+        .configure_client(|client| client.connect_timeout(Duration::from_secs(3)))
+        .build()
+        .map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
     let Some(update) = update else {
         *pending.0.lock().unwrap() = None;
@@ -281,7 +289,11 @@ async fn install_update(
     let update = match pending_update {
         Some(update) => update,
         None => {
-            let updater = app.updater().map_err(|e| e.to_string())?;
+            let updater = app
+                .updater_builder()
+                .configure_client(|client| client.connect_timeout(Duration::from_secs(3)))
+                .build()
+                .map_err(|e| e.to_string())?;
             updater
                 .check()
                 .await
