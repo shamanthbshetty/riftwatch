@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "riftwatch-backend"
-version = "0.3.13"
+version = "0.3.14"
 dependencies = [
  "axum",
  "base64 0.22.1",
