@@ -637,6 +637,18 @@ fn save_auto_backup(app: AppHandle, contents: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The NSIS installer stamps this AppUserModelID on our shortcuts. Set it on
+/// the process too: when an update relaunches the exe directly (not through
+/// the shortcut) Windows otherwise invents a different identity and shows a
+/// second taskbar icon, forcing the user to unpin and re-pin.
+#[cfg(target_os = "windows")]
+fn set_app_user_model_id(id: &str) {
+    use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+    let wide: Vec<u16> = id.encode_utf16().chain(std::iter::once(0)).collect();
+    // A failure only affects taskbar grouping, never the app itself.
+    unsafe { SetCurrentProcessExplicitAppUserModelID(wide.as_ptr()); }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -662,6 +674,8 @@ pub fn run() {
             pick_save_location
         ])
         .setup(|app| {
+            #[cfg(target_os = "windows")]
+            set_app_user_model_id(&app.config().identifier);
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

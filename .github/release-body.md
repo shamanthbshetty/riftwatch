@@ -11,6 +11,7 @@
 - **"Check now" in Settings brings the update prompt back**: choosing Later on the startup prompt no longer hides updates for the rest of the session.
 - **The updater installs the release it already showed** instead of asking GitHub a second time, which could fail with "No update available".
 - **The web build no longer calls the desktop updater**, which previously threw on every page load.
+- **Updating no longer breaks the taskbar pin**: the app now uses the same Windows app identity as its shortcut, so the pinned icon stays pinned instead of a second one appearing that you had to unpin and re-pin.
 
 ### Changed
 - **Release notes now appear inside the update prompt** and are shown as plain text instead of raw markdown.
