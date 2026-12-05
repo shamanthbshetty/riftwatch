@@ -1,8 +1,12 @@
 // Movie stream providers — VidSrc embeds + VidLink JSON API
 // (port of src/lib/movie-providers.ts). Owned by the movies migration.
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use xsalsa20poly1305::aead::{Aead, KeyInit};
+use xsalsa20poly1305::{Key, Nonce, XSalsa20Poly1305};
 
 use crate::config;
 use crate::subtitles::{resolve_tracks, RawTrack};
@@ -111,6 +115,124 @@ async fn get_vidlink_stream(
     VidLink { stream_url, subtitles }
 }
 
+/// The key VidLink's own player bakes into its WASM. It is shipped to every
+/// browser, so it is a public client constant, not a user credential.
+const VIDLINK_PUBLIC_KEY: [u8; 32] = [
+    0xc7, 0x51, 0x36, 0xc5, 0x66, 0x8b, 0xbf, 0xe6,
+    0x5a, 0x7e, 0xca, 0xd4, 0x31, 0xa7, 0x45, 0xdb,
+    0x68, 0xb5, 0xf3, 0x81, 0x55, 0x5b, 0x38, 0xd8,
+    0xf6, 0xc6, 0x99, 0x44, 0x9c, 0xf1, 0x1f, 0xcd,
+];
+
+/// Build the short-lived token VidLink's own player sends with its stream API
+/// call: secretbox(tmdbId || big-endian expiry, zero nonce) with the public
+/// key above, encoded as unpadded base64url. Expiry is now + 120 seconds.
+fn vidlink_token(tmdb_id: u32) -> String {
+    let expiry = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        + 120;
+    let mut payload = tmdb_id.to_string().into_bytes();
+    payload.extend_from_slice(&expiry.to_be_bytes());
+    let cipher = XSalsa20Poly1305::new(Key::from_slice(&VIDLINK_PUBLIC_KEY));
+    let encrypted = cipher
+        .encrypt(Nonce::from_slice(&[0u8; 24]), payload.as_slice())
+        .unwrap_or_default();
+    // xsalsa20poly1305's combined output is already tag||ciphertext — the
+    // same layout NaCl secretbox uses. The player sends a zero nonce first.
+    let mut boxed = vec![0u8; 24];
+    boxed.extend_from_slice(&encrypted);
+    URL_SAFE_NO_PAD.encode(boxed)
+}
+
+/// Direct MP4 + subtitles from VidLink's keyless stream API. Returns the
+/// proxied stream URL and language-tagged subtitle tracks, or None when the
+/// title has no playable source.
+async fn get_vidlink_direct(
+    client: &reqwest::Client,
+    tmdb_id: u32,
+    media_type: &str,
+    season: Option<i64>,
+    episode: Option<i64>,
+) -> Option<(String, Vec<Value>)> {
+    let token = vidlink_token(tmdb_id);
+    let (api_path, page_path) = if media_type == "tv" {
+        let s = season.unwrap_or(1);
+        let e = episode.unwrap_or(1);
+        (
+            format!("/api/b/tv/{token}/{s}/{e}"),
+            format!("/tv/{tmdb_id}/{s}/{e}"),
+        )
+    } else {
+        (format!("/api/b/movie/{token}"), format!("/movie/{tmdb_id}"))
+    };
+
+    let response = client
+        .get(format!("https://vidlink.pro{api_path}?multiLang=0"))
+        .header("User-Agent", UA)
+        .header("Accept", "application/json")
+        .header("Origin", "https://vidlink.pro")
+        .header("Referer", format!("https://vidlink.pro{page_path}"))
+        .header("X-Playback-Environment", "standard")
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let data: Value = response.json().await.ok()?;
+    let stream = data.get("stream")?;
+
+    // Prefer the highest available direct MP4 rendition.
+    let mut best: Option<(u32, String)> = None;
+    if let Some(qualities) = stream.get("qualities").and_then(|q| q.as_object()) {
+        for (resolution, info) in qualities {
+            if info.get("type").and_then(|t| t.as_str()) != Some("mp4") {
+                continue;
+            }
+            let Some(url) = info.get("url").and_then(|u| u.as_str()) else {
+                continue;
+            };
+            if url.is_empty() {
+                continue;
+            }
+            let height: u32 = resolution.parse().unwrap_or(0);
+            if best.as_ref().is_none_or(|(h, _)| height > *h) {
+                best = Some((height, url.to_string()));
+            }
+        }
+    }
+    let direct_url = best?.1;
+    // This CDN's WAF returns 428 for browser-like User-Agents; an empty one is
+    // served normally, so ask the proxy to send none.
+    let stream_url = format!(
+        "/api/movies/mp4-proxy?url={}&ua=",
+        encode_component(&direct_url)
+    );
+
+    let mut raw_tracks = Vec::new();
+    if let Some(captions) = stream.get("captions").and_then(|c| c.as_array()) {
+        for caption in captions {
+            let Some(url) = caption.get("url").and_then(|u| u.as_str()) else {
+                continue;
+            };
+            if url.is_empty() {
+                continue;
+            }
+            let label = caption
+                .get("language")
+                .and_then(|l| l.as_str())
+                .unwrap_or("Subtitles")
+                .to_string();
+            raw_tracks.push(RawTrack::new(label, url, None, None));
+        }
+    }
+    let subtitles = resolve_tracks(client, raw_tracks).await;
+    Some((stream_url, subtitles))
+}
+
 /// Returns `{ "sources": [...], "subtitles": [...] }` in the same shape the
 /// TS `getMovieStream` produced.
 pub async fn get_movie_stream(
@@ -123,11 +245,24 @@ pub async fn get_movie_stream(
     let mut sources: Vec<Value> = Vec::new();
     let mut subtitles: Vec<Value> = Vec::new();
 
-    // Direct HLS stream (carries embedded + external subtitles). Tried first so
-    // the in-app subtitle menu is usable; iframe embeds are kept as fallback.
-    // VidLink's JSON API needs a registered key — without one it 403s, so the
-    // call is skipped entirely unless configured.
-    if !config::env_str("VIDLINK_KEY", "").is_empty() {
+    // Keyless direct stream first. This is what makes movies and TV use our
+    // own VideoPlayer (seek, quality, subtitles, saved position) instead of a
+    // third-party iframe. Iframe embeds stay as a fallback for when upstream
+    // has no direct source.
+    if let Some((stream_url, tracks)) =
+        get_vidlink_direct(client, tmdb_id, media_type, season, episode).await
+    {
+        sources.push(json!({
+            "name": "VidLink",
+            "streamUrl": stream_url,
+            "source": "vidlink",
+        }));
+        subtitles.extend(tracks);
+    }
+
+    // Legacy key-based JSON API, kept as a fallback for setups that already
+    // have a registered VidLink key configured.
+    if sources.is_empty() && !config::env_str("VIDLINK_KEY", "").is_empty() {
         let vidlink = get_vidlink_stream(client, tmdb_id, media_type, season, episode).await;
         if let Some(stream_url) = vidlink.stream_url {
             sources.push(json!({

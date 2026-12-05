@@ -33,6 +33,9 @@ const MAX_RESUMES: u32 = 6;
 pub struct Q {
     pub url: Option<String>,
     pub referer: Option<String>,
+    /// Some CDNs return 428 for a browser-like User-Agent but serve the same
+    /// bytes fine without one. Providers that hit that WAF pass `ua=` here.
+    pub ua: Option<String>,
 }
 
 /// `Content-Range: bytes 123-456/789` -> (123, 456)
@@ -150,7 +153,8 @@ pub async fn handler(
         .filter(|s| !s.is_empty())
         .map(sanitize_header);
 
-    let mut base_headers: Vec<(String, String)> = vec![("User-Agent".into(), UA.into())];
+    let ua = sanitize_header(q.ua.as_deref().unwrap_or(UA));
+    let mut base_headers: Vec<(String, String)> = vec![("User-Agent".into(), ua)];
     if !referer.is_empty() {
         base_headers.push(("Referer".into(), referer));
     }
