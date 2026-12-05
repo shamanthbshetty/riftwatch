@@ -175,6 +175,25 @@ async fn get_sources_result(
         return None;
     }
     let mp_origin = format!("{}/", origin);
+    let stream_url = format!(
+        "/api/movies/m3u8-proxy?url={}&referer={}",
+        urlencoding::encode(&file),
+        urlencoding::encode(&mp_origin)
+    );
+
+    // Check the media before spending a request per subtitle track: a blocked
+    // segment host (Cloudflare "Website Access Blocked") still serves a valid
+    // playlist, so without this the source looks alive and every subtitle file
+    // is fetched for a stream that can never play.
+    match crate::media_probe::probe_proxy_url(client, &stream_url).await {
+        crate::media_probe::Health::Dead => {
+            tracing::debug!("[megaplay] dropping unreachable stream: {}", file);
+            // Flagged so the caller can drop the source entirely instead of
+            // offering a dead embed page as a fallback.
+            return Some(json!({ "dead": true }));
+        }
+        _ => {}
+    }
 
     // Track files carry a language code in their path (track_1_ara.vtt) and
     // upstream labels often don't. Normalise both into a real BCP-47 tag
@@ -208,14 +227,9 @@ async fn get_sources_result(
 
     let mut out = Map::new();
     out.insert("playerName".into(), json!("Megaplay"));
-    out.insert(
-        "streamUrl".into(),
-        json!(format!(
-            "/api/movies/m3u8-proxy?url={}&referer={}",
-            urlencoding::encode(&file),
-            urlencoding::encode(&mp_origin)
-        )),
-    );
+    out.insert("streamUrl".into(), json!(stream_url));
+    // The media was just probed — the route can skip another round-trip.
+    out.insert("healthChecked".into(), json!(true));
     out.insert("subtitles".into(), json!(subtitles));
     if let Some(v) = clean_window(j.get("intro")) {
         out.insert("intro".into(), v);

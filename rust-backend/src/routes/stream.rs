@@ -43,6 +43,36 @@ const FAIL_MAX: usize = 500;
 static FAIL_CACHE: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+// Positive cache: a resolved source list barely changes between visits, but
+// re-running every provider (plus the health probe) costs several seconds on
+// each episode switch. Entries expire on their own so a provider that recovers
+// after an outage is picked up again.
+const STREAM_TTL: Duration = Duration::from_secs(600);
+const STREAM_MAX: usize = 200;
+
+static STREAM_CACHE: LazyLock<Mutex<HashMap<String, (Instant, Vec<Value>)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn stream_cache_get(key: &str) -> Option<Vec<Value>> {
+    let mut cache = STREAM_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+    let (at, sources) = cache.get(key)?;
+    if at.elapsed() < STREAM_TTL {
+        return Some(sources.clone());
+    }
+    cache.remove(key);
+    None
+}
+
+fn stream_cache_set(key: &str, sources: &[Value]) {
+    let mut cache = STREAM_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+    if cache.len() >= STREAM_MAX {
+        if let Some(oldest) = cache.iter().min_by_key(|(_, (ts, _))| *ts).map(|(k, _)| k.clone()) {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(key.to_string(), (Instant::now(), sources.to_vec()));
+}
+
 fn note_failure(key: &str) {
     let mut c = FAIL_CACHE.lock().unwrap_or_else(|p| p.into_inner());
     if c.len() >= FAIL_MAX {
@@ -265,6 +295,11 @@ fn push_source(r: &Value, wants_dub: bool, seen: &mut HashSet<String>, out: &mut
             obj.insert("subtitles".into(), r["subtitles"].clone());
         }
     }
+    // Providers that already probed their media (Megaplay) carry the marker so
+    // the route does not repeat the same three requests.
+    if r["healthChecked"] == Value::Bool(true) {
+        obj.insert("healthChecked".into(), json!(true));
+    }
     if truthy(r.get("intro")) {
         obj.insert("intro".into(), r["intro"].clone());
     }
@@ -277,6 +312,28 @@ fn push_source(r: &Value, wants_dub: bool, seen: &mut HashSet<String>, out: &mut
     out.push(Value::Object(obj));
 }
 
+/// Probe the first media segment of a source before handing it to the player.
+///
+/// Some Megaplay providers still serve a valid master + variant playlist while
+/// their segment host has been blocked by Cloudflare. Without this check the
+/// player spends ~30s retrying before moving to another server. Sources we
+/// cannot probe (embed links) are kept — they are the last resort.
+/// Probe the first media segment of a source before handing it to the player.
+///
+/// Some Megaplay providers still serve a valid master + variant playlist while
+/// their segment host has been blocked by Cloudflare. Without this check the
+/// player spends ~30s retrying before moving to another server. Only a source
+/// that is *provably* dead is rejected — a flaky connection is kept.
+async fn source_is_playable(client: &reqwest::Client, source: &Value) -> bool {
+    let health = crate::media_probe::probe_source(client, source).await;
+    tracing::debug!(
+        source = source["sourceName"].as_str().unwrap_or("?"),
+        ?health,
+        "source health probe"
+    );
+    health != crate::media_probe::Health::Dead
+}
+
 fn source_media_key(r: &Value) -> String {
     r["streamUrl"]
         .as_str()
@@ -286,6 +343,18 @@ fn source_media_key(r: &Value) -> String {
         .to_string()
 }
 
+/// True when the embed points at the dub variant (".../dub").
+///
+/// The path has to be inspected instead of the raw URL: Megaplay servers carry
+/// a CDN selector ("?s=bcdn"), so the URL ends with "?s=bcdn" and a plain
+/// string comparison never sees the "/dub" segment.
+fn embed_is_dub(embed: &str) -> bool {
+    let path = url::Url::parse(embed)
+        .map(|u| u.path().to_string())
+        .unwrap_or_else(|_| embed.to_string());
+    path.trim_end_matches('/').ends_with("/dub")
+}
+
 async fn resolve_sources(
     state: &AppState,
     id: &str,
@@ -293,7 +362,10 @@ async fn resolve_sources(
     mode: &str,
     fallback_title: Option<&str>,
 ) -> Result<Vec<Value>, ResolveErr> {
+    let started = Instant::now();
     let resolved = resolve_show_name(&state.http, id, fallback_title).await?;
+    tracing::info!("[stream] show name resolved in {}ms", started.elapsed().as_millis());
+    let providers_started = Instant::now();
     // Upstream sites (aniwatch/anikoto) index by English titles, so prefer the
     // English name for searching; fall back to the romaji name when missing.
     let show_name = resolved
@@ -328,6 +400,13 @@ async fn resolve_sources(
         }
     };
     let (anikoto, aniwatch, kenjitsu) = tokio::join!(anikoto, aniwatch, kenjitsu);
+    tracing::info!(
+        "[stream] providers answered in {}ms (anikoto={}, aniwatch={}, kenjitsu={})",
+        providers_started.elapsed().as_millis(),
+        anikoto.len(),
+        aniwatch.is_some(),
+        kenjitsu.len()
+    );
 
     let mut seen_media: HashSet<String> = HashSet::new();
     let mut sources: Vec<Value> = Vec::new();
@@ -377,7 +456,7 @@ async fn resolve_sources(
             // English audio renditions for sub/dub. The shared media key is not
             // a fake dub when the embed is explicitly labelled /dub — keep it
             // and tell the player to select the English audio track.
-            if embed.ends_with("/dub") {
+            if embed_is_dub(&embed) {
                 let mut tagged = k.clone();
                 tagged["audioTrack"] = json!("en");
                 push_source(&tagged, wants_dub, &mut seen_media, &mut sources);
@@ -451,6 +530,27 @@ async fn resolve_sources(
         };
         return Err(ResolveErr::NoSources(msg.to_string()));
     }
+
+    // Drop sources whose media is actually unreachable. A blocked Megaplay
+    // segment host otherwise makes the player retry for ~30s before failing
+    // over. If every source fails the probe, keep them all — an empty list is
+    // worse than letting the player try.
+    let checks = futures::future::join_all(sources.iter().map(|s| async {
+        if s["healthChecked"] == Value::Bool(true) {
+            true
+        } else {
+            source_is_playable(&state.http, s).await
+        }
+    }))
+    .await;
+    let healthy: Vec<Value> = sources
+        .iter()
+        .zip(checks)
+        .filter_map(|(s, ok)| ok.then(|| s.clone()))
+        .collect();
+    if !healthy.is_empty() {
+        sources = healthy;
+    }
     Ok(sources)
 }
 
@@ -499,10 +599,28 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
             }
             cache.remove(&fail_key);
         }
+        // A recently resolved list is reused as-is — Retry bypasses it so the
+        // user can always force a fresh scrape.
+        if let Some(sources) = stream_cache_get(&fail_key) {
+            tracing::debug!("[stream] cache hit for {}", fail_key);
+            return Json(json!({"sourceUrls": sources})).into_response();
+        }
     }
 
+    let started = Instant::now();
     match resolve_sources(&state, &id, &ep, &mode, fallback_title.as_deref()).await {
-        Ok(sources) => Json(json!({"sourceUrls": sources})).into_response(),
+        Ok(sources) => {
+            tracing::info!(
+                "[stream] resolved {} source(s) for {} in {}ms",
+                sources.len(),
+                fail_key,
+                started.elapsed().as_millis()
+            );
+            if !is_retry {
+                stream_cache_set(&fail_key, &sources);
+            }
+            Json(json!({"sourceUrls": sources})).into_response()
+        }
         Err(ResolveErr::NotFound) => {
             (StatusCode::NOT_FOUND, Json(json!({"error": "Anime not found"}))).into_response()
         }

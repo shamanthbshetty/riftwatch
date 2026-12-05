@@ -19,6 +19,7 @@ mod title_score;
 mod movie_providers;
 mod scrapers;
 mod subtitles;
+mod media_probe;
 
 #[derive(Clone)]
 pub struct AppState {

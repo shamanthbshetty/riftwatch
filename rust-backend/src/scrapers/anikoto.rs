@@ -100,6 +100,10 @@ async fn get_text(client: &reqwest::Client, url: &str, timeout_ms: u64) -> Resul
 // so the final name prefers the extracted playerName.
 struct AnikotoSource {
     embed_url: String,
+    /// The Anikoto watch page the embed was taken from. Megaplay only serves
+    /// its player page when the request carries this Referer — without it the
+    /// site answers with an "Error Code: 410" page.
+    watch_url: String,
     label: String,
     server_label: String,
     title: String,
@@ -126,24 +130,14 @@ fn consider(
     }
 }
 
-async fn resolve_from_mirror(
-    client: &reqwest::Client,
-    mirror: &(String, String),
-    title: &str,
-    ep: &str,
-    mode: &str,
-) -> Result<AnikotoSource, String> {
-    let (host, label) = (mirror.0.as_str(), mirror.1.as_str());
-
-    // 1. Search — WordPress returns both series pages and individual episode
-    //    permalinks, so rank candidates instead of taking the first hit.
-    let search_url = format!("{}/search?keyword={}", host, urlencoding::encode(title));
-    let body = get_text(client, &search_url, 8000).await?;
-    let candidates = {
-        let document = Html::parse_document(&body);
-
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut candidates: Vec<(String, i32)> = Vec::new();
+/// Rank the search results by how closely their title matches the wanted one.
+///
+/// The listing mixes series pages and individual episode permalinks, so the
+/// results are ranked instead of taking the first hit.
+fn rank_candidates(body: &str, title: &str) -> Vec<(String, i32)> {
+    let document = Html::parse_document(body);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut candidates: Vec<(String, i32)> = Vec::new();
 
     // Each result is an .item holding a poster link plus a `a.name` title link.
     let items: Vec<ElementRef> = document.select(&sel("#list-items .item")).collect();
@@ -188,7 +182,38 @@ async fn resolve_from_mirror(
     }
     candidates.sort_by(|a, b| a.1.cmp(&b.1));
     candidates
-    };
+}
+
+async fn resolve_from_mirror(
+    client: &reqwest::Client,
+    mirror: &(String, String),
+    title: &str,
+    ep: &str,
+    mode: &str,
+) -> Result<Vec<AnikotoSource>, String> {
+    let (host, label) = (mirror.0.as_str(), mirror.1.as_str());
+
+    // 1. Search — the site's own search form posts to /filter?keyword=... .
+    // The old /search?keyword= path now answers with the generic browse
+    // listing, so a title that is not on the first page was never found (and
+    // the provider silently returned nothing). /search is kept as a fallback.
+    let mut candidates: Vec<(String, i32)> = Vec::new();
+    for path in ["/filter", "/search"] {
+        let search_url = format!("{}{}?keyword={}", host, path, urlencoding::encode(title));
+        let fetched = match get_text(client, &search_url, 8000).await {
+            Ok(b) => b,
+            Err(e) => {
+                if path == "/filter" {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        candidates = rank_candidates(&fetched, title);
+        if !candidates.is_empty() {
+            break;
+        }
+    }
 
     if candidates.is_empty() {
         return Err(format!("\"{}\" not found on {}", title, label));
@@ -199,7 +224,11 @@ async fn resolve_from_mirror(
     // episode numbers, so the top title match may not carry the episode we need.
     for (url, rank) in candidates.iter().take(4) {
         match resolve_episode(client, host, label, url, title, ep, mode).await {
-            Ok(src) => return Ok(src),
+            Ok(sources) => {
+                if !sources.is_empty() {
+                    return Ok(sources);
+                }
+            }
             Err(e) => {
                 last_error = trunc(&e, 90);
                 // If the exact title match (rank 0) fails with "Episode X not found",
@@ -222,7 +251,7 @@ async fn resolve_episode(
     title: &str,
     ep: &str,
     mode: &str,
-) -> Result<AnikotoSource, String> {
+) -> Result<Vec<AnikotoSource>, String> {
     let absolute = if watch_url.starts_with("http") {
         watch_url.to_string()
     } else {
@@ -240,6 +269,7 @@ async fn resolve_episode(
         .captures(&watch_body)
         .map(|c| c[1].to_string())
         .ok_or("Could not resolve anime ID")?;
+    tracing::debug!("[anikoto] {} data-id={}", label, data_id);
 
     // 3. Episode list -> target episode's server payload
     let ep_body = get_text(client, &format!("{}/ajax/episode/list/{}", host, data_id), 8000).await?;
@@ -247,6 +277,7 @@ async fn resolve_episode(
         .ok()
         .and_then(|v| v.get("result").and_then(|r| r.as_str()).map(String::from))
         .unwrap_or_default();
+    tracing::debug!("[anikoto] episode list bytes={}", ep_html.len());
     let ep_data_ids = {
         let ep_doc = Html::parse_document(&ep_html);
         let target = ep_doc
@@ -312,16 +343,50 @@ async fn resolve_episode(
             .collect();
         (jobs, verified)
     };
+    tracing::debug!(
+        "[anikoto] {} mode={} servers={} verified={}",
+        label,
+        mode,
+        jobs.len(),
+        verified
+    );
 
     let mut last_error = "All servers failed".to_string();
-    for (link_id, name) in jobs {
-        match try_server(client, host, &link_id, &name, title, label, mode, verified).await {
-            Ok(Some(src)) => return Ok(src),
-            Ok(None) => {}
-            Err(e) => last_error = e,
+    // Try EVERY server the provider lists, not just the first one. Anikoto
+    // offers several mirrors of the same player (HD-1/HD-2/Vidstream/VidPlay)
+    // and they point at *different* CDNs — one of them being blocked by
+    // Cloudflare says nothing about the others. Offering only the first server
+    // made the whole Anikoto entry look broken.
+    let attempts = jobs.iter().map(|(link_id, name)| {
+        try_server(
+            client,
+            host,
+            link_id,
+            name,
+            title,
+            label,
+            mode,
+            verified,
+            &absolute,
+        )
+    });
+    let settled = futures::future::join_all(attempts).await;
+    let mut out: Vec<AnikotoSource> = Vec::new();
+    for ((link_id, name), result) in jobs.iter().zip(settled) {
+        match result {
+            Ok(Some(src)) => out.push(src),
+            Ok(None) => tracing::debug!("[anikoto] {} skipped (variant mismatch)", name),
+            Err(e) => {
+                tracing::debug!("[anikoto] {} ({}): {}", name, link_id, trunc(&e, 120));
+                last_error = e;
+            }
         }
     }
-    Err(last_error)
+    if out.is_empty() {
+        Err(last_error)
+    } else {
+        Ok(out)
+    }
 }
 
 // Returns Ok(None) for a silent skip (no embed URL / unsafe) and Err for a
@@ -335,6 +400,7 @@ async fn try_server(
     label: &str,
     mode: &str,
     verified: bool,
+    referer: &str,
 ) -> Result<Option<AnikotoSource>, String> {
     let server_url = format!("{}/ajax/server?get={}", host, link_id);
     let body = get_text(client, &server_url, 8000)
@@ -355,7 +421,25 @@ async fn try_server(
     // Megaplay embeds encode the audio variant as a trailing /sub or /dub.
     // Some upstream "dub" server lists still point at the Japanese file —
     // reject that here instead of playing Japanese under a DUB selection.
-    let variant = embed_url.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    // The CDN selector ("?s=bcdn") hides the variant in a raw string compare,
+    // so the path is what decides.
+    let variant = url::Url::parse(&embed_url)
+        .map(|u| {
+            u.path()
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
+        .unwrap_or_else(|_| {
+            embed_url
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        });
     if (mode == "dub" && variant.eq_ignore_ascii_case("sub"))
         || (mode == "sub" && variant.eq_ignore_ascii_case("dub"))
     {
@@ -368,9 +452,12 @@ async fn try_server(
 
     // The player page itself is the real availability check — upstream embeds
     // answer 200 with an "Error Code:" body when a source has been taken down.
+    // Megaplay only serves that page when the request carries the Anikoto
+    // watch page as Referer, so it has to be sent here as well.
     let check = client
         .get(&embed_url)
         .header(reqwest::header::USER_AGENT, AGENT)
+        .header(reqwest::header::REFERER, referer)
         .header("X-Requested-With", "XMLHttpRequest")
         .timeout(Duration::from_millis(5000))
         .send()
@@ -387,6 +474,7 @@ async fn try_server(
 
     Ok(Some(AnikotoSource {
         embed_url,
+        watch_url: referer.to_string(),
         label: label.to_string(),
         server_label: name.to_string(),
         title: title.to_string(),
@@ -413,18 +501,37 @@ pub async fn get_anikoto_embeds(
     let futures = mirrors
         .iter()
         .map(|m| resolve_from_mirror(client, m, title, ep, mode));
-    let settled: Vec<Option<AnikotoSource>> =
-        futures::future::join_all(futures).await.into_iter().map(|r| r.ok()).collect();
+    let settled = futures::future::join_all(futures).await;
 
     let mut seen: HashSet<String> = HashSet::new();
     let mut resolved: Vec<AnikotoSource> = Vec::new();
     let mut collapsed = false;
-    for r in settled.into_iter().flatten() {
-        if !seen.insert(r.embed_url.clone()) {
-            collapsed = true;
-            continue;
+    let mut last_error = String::new();
+    for result in settled {
+        match result {
+            Ok(list) => {
+                for r in list {
+                    if !seen.insert(r.embed_url.clone()) {
+                        collapsed = true;
+                        continue;
+                    }
+                    resolved.push(r);
+                }
+            }
+            Err(e) => {
+                tracing::debug!("[anikoto] mirror failed: {}", trunc(&e, 120));
+                last_error = e;
+            }
         }
-        resolved.push(r);
+    }
+    if resolved.is_empty() {
+        // Report the failure instead of silently returning an empty list — the
+        // caller logs it and the user gets a meaningful error.
+        return Err(if last_error.is_empty() {
+            "No servers found".to_string()
+        } else {
+            last_error
+        });
     }
 
     // Several mirrors pointed at the same player — drop the mirror suffix so
@@ -438,20 +545,44 @@ pub async fn get_anikoto_embeds(
     // Unique player pages usually expose a direct stream. Extraction runs once
     // per unique embed — mirrors share the same player, so it happens after
     // the dedupe above, not per mirror. On any failure the embed remains as
-    // fallback.
+    // fallback. All embeds are extracted in parallel: every server costs a
+    // player page + getSources round-trip plus a subtitle check per track.
+    let extractions = resolved
+        .iter()
+        .map(|r| extract_player_sources(client, &r.embed_url, &r.watch_url));
+    let extracted_all = futures::future::join_all(extractions).await;
+
     let mut results: Vec<Value> = Vec::new();
-    for r in resolved {
-        let extracted = extract_player_sources(client, &r.embed_url, "")
-            .await
+    for (r, extracted) in resolved.into_iter().zip(extracted_all) {
+        let extracted = extracted
             .unwrap_or_default()
             .into_iter()
             .next();
+        // The extractor proved this server's media is unreachable (blocked
+        // segment host) — offering it would only add a dead entry to the
+        // server list.
+        if extracted
+            .as_ref()
+            .and_then(|v| v.get("dead"))
+            .and_then(|v| v.as_bool())
+            == Some(true)
+        {
+            tracing::debug!("[anikoto] skipping dead server {}", r.server_label);
+            continue;
+        }
         let player = extracted
             .as_ref()
             .and_then(|v| v.get("playerName"))
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty());
-        let server_name = format!("{} {}", r.label, player.unwrap_or(&r.server_label)).trim().to_string();
+        // Every Megaplay server reports the same player name, so the upstream
+        // server label is what tells them apart ("VidPlay", "HD-1", ...).
+        let detail = if r.server_label.is_empty() {
+            player.unwrap_or("").to_string()
+        } else {
+            r.server_label.clone()
+        };
+        let server_name = format!("{} {}", r.label, detail).trim().to_string();
         let mut obj = Map::new();
         obj.insert("embedUrl".into(), json!(r.embed_url));
         obj.insert("title".into(), json!(r.title));

@@ -416,6 +416,18 @@ async fn get_embed_url(
                 .unwrap_or_default()
                 .into_iter()
                 .next();
+            // The extractor proved this server's media is unreachable (blocked
+            // segment host) — offering it would only add a dead entry to the
+            // server list.
+            if extracted
+                .as_ref()
+                .and_then(|v| v.get("dead"))
+                .and_then(|v| v.as_bool())
+                == Some(true)
+            {
+                tracing::debug!("[aniwatch] skipping dead server {}", srv.name);
+                continue;
+            }
             let player_name = extracted
                 .as_ref()
                 .and_then(|v| v.get("playerName"))
