@@ -21,6 +21,9 @@ jobs:
     outputs:
       release_id: ${{ steps.release.outputs.id }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Resolve or create release
         id: release
         env:
