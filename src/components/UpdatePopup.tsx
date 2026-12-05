@@ -184,6 +184,13 @@ export default function UpdatePopup() {
             </>
           )}
         </div>
+        {!confirm && (
+          // "Later" must not be a dead end — say where the update is still
+          // waiting for them.
+          <p className="mt-2 text-[11px] leading-relaxed text-text-muted">
+            You can install it any time from Settings → Software update.
+          </p>
+        )}
       </div>
     </div>
   );
