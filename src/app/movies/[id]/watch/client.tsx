@@ -35,6 +35,11 @@ interface StreamSource {
 interface Subtitle {
   label: string;
   url: string;
+  // The backend detects the real language and sends a BCP-47 tag. The custom
+  // player needs it to auto-select the English track and to highlight the
+  // right chip — without it every movie subtitle looked like an unknown
+  // language, so "first track won" instead of "English won".
+  srclang?: string;
 }
 
 const EMPTY_SOURCES: StreamSource[] = [];
