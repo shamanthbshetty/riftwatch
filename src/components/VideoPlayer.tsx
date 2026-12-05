@@ -321,15 +321,18 @@ export default function VideoPlayer({
         hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
-          manifestLoadingTimeOut: 20000,
-          manifestLoadingMaxRetry: 5,
-          manifestLoadingRetryDelay: 1000,
-          levelLoadingTimeOut: 20000,
-          levelLoadingMaxRetry: 6,
-          levelLoadingRetryDelay: 1000,
-          fragLoadingTimeOut: 45000,
-          fragLoadingMaxRetry: 12,
-          fragLoadingRetryDelay: 1500,
+          // A dead source must fail fast so the parent can switch servers.
+          // The old 12 retries x 45s could hold the player on a broken
+          // stream for ~30s before playback even started.
+          manifestLoadingTimeOut: 8000,
+          manifestLoadingMaxRetry: 2,
+          manifestLoadingRetryDelay: 500,
+          levelLoadingTimeOut: 8000,
+          levelLoadingMaxRetry: 2,
+          levelLoadingRetryDelay: 500,
+          fragLoadingTimeOut: 10000,
+          fragLoadingMaxRetry: 2,
+          fragLoadingRetryDelay: 500,
           // ---- buffering tuning ----
           // Longer forward buffer so network hiccups never reach the playhead;
           // capped by size so memory stays sane. capLevelToPlayerSize stops
@@ -393,6 +396,16 @@ export default function VideoPlayer({
 
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (cancelled || !hls || !data.fatal) return;
+          // Before the first frame, recovery attempts only delay the switch
+          // to another server. Keep the generous recovery below for blips
+          // that happen during actual playback.
+          if (video.readyState < 2) {
+            hls.destroy();
+            hls = null;
+            hlsRef.current = null;
+            onErrorRef.current?.();
+            return;
+          }
           // Recoverable fatals get bounded in-place recovery instead of an
           // immediate failover — transient CDN blips and decoder hiccups
           // previously killed the source and hopped playback to another
