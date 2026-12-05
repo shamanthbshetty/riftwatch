@@ -47,6 +47,13 @@ jobs:
           esac
           if [ -n "$existing" ]; then
             echo "id=$existing" >> "$GITHUB_OUTPUT"
+            # A re-released tag (fixes folded into the latest version) must pick
+            # up the current changelog, otherwise the published notes stay stale.
+            # tauri-action skips the body update when releaseId is supplied, so
+            # it has to happen here.
+            gh api "repos/${GITHUB_REPOSITORY}/releases/${existing}" \
+              --method PATCH \
+              -f body="$BODY" > /dev/null
           else
             id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$TAG" \
@@ -192,8 +199,15 @@ jobs:
     needs: [create-release, build]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Publish draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        # --notes-file keeps the published notes identical to the changelog the
+        # updater feed advertises.
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false \
+            --notes-file .github/release-body.md
