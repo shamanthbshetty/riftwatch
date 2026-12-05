@@ -11,26 +11,7 @@ import {
   requestInstall,
   subscribeUpdate,
 } from "@/lib/updateStore";
-
-/**
- * Turn the release body's markdown into plain lines the prompt can show
- * without a markdown renderer: strip headings/emphasis, keep bullet order.
- */
-function formatNotes(notes: string): string {
-  return notes
-    .split("\n")
-    .map((line) =>
-      line
-        .replace(/^\s*#{1,6}\s*/, "")
-        .replace(/\*\*/g, "")
-        .replace(/__/g, "")
-        .replace(/^\s*[-*]\s+/, "• ")
-        .trimEnd(),
-    )
-    .filter((line, i, all) => line.length > 0 || (i > 0 && all[i - 1].length > 0))
-    .join("\n")
-    .trim();
-}
+import { formatNotes } from "@/components/ReleaseNotes";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

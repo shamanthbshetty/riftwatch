@@ -9,5 +9,6 @@
 - **Broken Anikoto/Megaplay sources are filtered out before playback**: their segment hosts are sometimes blocked upstream, and the app now detects that and starts on a working server instead of stalling on the broken one.
 
 ### Changed
+- The "What's new" panel in Settings now shows the changelog as formatted headings, bullet points and bold text instead of raw markdown syntax.
 - Re-opening an episode you already watched is now instant: resolved sources are cached for a few minutes instead of being looked up again from every provider.
 - The server list shows the real server names (for example "Anikoto VidPlay" or "Anikoto HD-2") so it is clear which one you are watching.

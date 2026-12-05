@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { exportData, importData, getEpCache, refreshStore, subscribeStore } from "@/lib/storage";
+import ReleaseNotes, { formatNotes } from "@/components/ReleaseNotes";
 import { useWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import { checkForUpdate, getUpdateSnapshot, isTauriApp, requestInstall, subscribeUpdate } from "@/lib/updateStore";
@@ -266,7 +267,9 @@ export default function SettingsPage() {
           {isTauriApp() && updateStatus.kind === "available" && (
             <div className="flex items-center justify-between gap-3 border-t border-border/50 pt-3">
               <p className="text-xs text-text-secondary">
-                {updateStatus.info.notes?.slice(0, 120) ?? "A newer version is ready."}
+                {updateStatus.info.notes
+                  ? formatNotes(updateStatus.info.notes).slice(0, 120)
+                  : "A newer version is ready."}
               </p>
               <button
                 type="button"
@@ -294,9 +297,7 @@ export default function SettingsPage() {
                 <p className="text-sm font-medium">{release.tag}</p>
                 <p className="text-xs text-text-secondary">{release.date}</p>
               </div>
-              <pre className="whitespace-pre-wrap text-xs text-text-secondary max-h-40 overflow-y-auto">
-                {release.body}
-              </pre>
+              <ReleaseNotes body={release.body} className="max-h-40 overflow-y-auto pr-1" />
               <button
                 onClick={() => void invoke("open_external", { url: RELEASES_URL })}
                 className="text-xs text-accent hover:underline"
