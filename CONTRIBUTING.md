@@ -71,6 +71,24 @@ Dependabot opens pull requests for npm, Cargo and GitHub Actions updates. Merge
 them only after CI is green and the app still plays — several updates here
 touch the scraping stack, so a green build is not proof that playback works.
 
+## Branch protection
+
+`main` is protected, so the merge path is the only path that matters:
+
+| Rule | Why |
+| --- | --- |
+| Pull request required | a change never lands on `main` unseen |
+| `Desktop frontend`, `Rust backend` and `Dependency audit` must pass | the merge button stays disabled until CI is green |
+| Branch must be up to date with `main` | a PR cannot merge stale code — update the branch first |
+| Linear history | no merge commits; `main` stays readable as a straight line |
+| Force pushes and deletions blocked | a rewritten or deleted `main` cannot be recovered from GitHub |
+| Conversations must be resolved | open review threads do not get lost in a merge |
+
+The repository owner is exempt from the pull-request rule, so direct pushes to
+`main` still work for solo maintenance — but everything else above still
+applies. Dependabot rebases its branches instead of merging `main` into them,
+which keeps the history linear and keeps the required checks green.
+
 ## Releasing
 
 Releases are **not** cut automatically. The sequence is:
