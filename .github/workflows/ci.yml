@@ -79,6 +79,10 @@ jobs:
       contents: read
       # audit-check uploads its findings as SARIF.
       security-events: write
+      # audit-check also posts its result as a check run, which is a separate
+      # permission from the SARIF upload. Without it the audit passes and the
+      # step still fails with "Resource not accessible by integration".
+      checks: write
 
     steps:
       - name: Checkout
@@ -96,7 +100,7 @@ jobs:
       - name: Audit Rust dependencies
         uses: rustsec/audit-check@v2
         with:
-          path: rust-backend
+          working-directory: rust-backend
           token: ${{ secrets.GITHUB_TOKEN }}
           # These three are "no fixed upgrade available" notices — the crate is
           # unmaintained or has simply been renamed. They carry no exploit and
@@ -107,7 +111,7 @@ jobs:
       - name: Audit Tauri shell dependencies
         uses: rustsec/audit-check@v2
         with:
-          path: src-tauri
+          working-directory: src-tauri
           token: ${{ secrets.GITHUB_TOKEN }}
           # Same story as above: chrono is unmaintained, proc-macro-error is
           # unmaintained, and glib 0.18 is pulled in by the Tauri/GTK stack
