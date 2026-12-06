@@ -79,6 +79,10 @@ jobs:
       contents: read
       # audit-check uploads its findings as SARIF.
       security-events: write
+      # audit-check also posts its result as a check run, which is a separate
+      # permission from the SARIF upload. Without it the audit passes and the
+      # step still fails with "Resource not accessible by integration".
+      checks: write
 
     steps:
       - name: Checkout
