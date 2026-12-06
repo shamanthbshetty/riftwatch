@@ -12,8 +12,9 @@ updates:
       time: "07:00"
     open-pull-requests-limit: 5
     # Rebase instead of merge: `main` requires a linear history, and a merge
-    # commit inside the PR branch would block the merge.
-    rebase-strategy: "rebase"
+    # commit inside the PR branch would block the merge. `auto` lets
+    # Dependabot rebase its branch onto main when it can.
+    rebase-strategy: "auto"
     groups:
       # Keep the app's direct dependencies in one reviewable PR.
       frontend-dependencies:
@@ -46,7 +47,7 @@ updates:
       day: monday
       time: "07:30"
     open-pull-requests-limit: 5
-    rebase-strategy: "rebase"
+    rebase-strategy: "auto"
     groups:
       # reqwest/axum/tokio together — they move in lockstep and a partial
       # bump is the most likely way to break the HTTP stack.
@@ -75,7 +76,7 @@ updates:
       day: monday
       time: "07:45"
     open-pull-requests-limit: 5
-    rebase-strategy: "rebase"
+    rebase-strategy: "auto"
     commit-message:
       prefix: "deps"
     labels:
@@ -89,7 +90,7 @@ updates:
       day: monday
       time: "08:00"
     open-pull-requests-limit: 5
-    rebase-strategy: "rebase"
+    rebase-strategy: "auto"
     commit-message:
       prefix: "ci"
     labels:
