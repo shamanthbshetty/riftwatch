@@ -81,13 +81,7 @@ fn resumable_stream(
 
             if st.res.is_none() {
                 if st.retries >= MAX_RESUMES {
-                    return Some((
-                        Err(io::Error::new(
-                            io::ErrorKind::Other,
-                            "mp4-proxy: upstream stalled",
-                        )),
-                        st,
-                    ));
+                    return Some((Err(io::Error::other("mp4-proxy: upstream stalled")), st));
                 }
                 st.retries += 1;
                 let from = st.start + st.sent;
@@ -98,10 +92,7 @@ fn resumable_stream(
                     // A resume that is not a 206 cannot be spliced correctly.
                     Ok(_) => {
                         return Some((
-                            Err(io::Error::new(
-                                io::ErrorKind::Other,
-                                "mp4-proxy: upstream refused resume",
-                            )),
+                            Err(io::Error::other("mp4-proxy: upstream refused resume")),
                             st,
                         ))
                     }

@@ -337,8 +337,9 @@ pub struct SchedQ {
 // The complete AniList weekly window, cached 30 min. A last-good copy is kept
 // past expiry so a transient AniList failure serves the full previous week
 // instead of the sparse Kitsu fallback (which only ever had a few entries).
-static SCHEDULE_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
-    LazyLock::new(|| Mutex::new(None));
+type AiringCache = LazyLock<Mutex<Option<(Instant, Vec<Value>)>>>;
+
+static SCHEDULE_CACHE: AiringCache = LazyLock::new(|| Mutex::new(None));
 const SCHEDULE_TTL: Duration = Duration::from_secs(30 * 60);
 const SCHEDULE_MAX_STALE: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -378,7 +379,7 @@ fn sort_entries(entries: &mut [Value]) {
 /// not overwrite the weekly schedule's copy.
 async fn cached_airing_window(
     state: &AppState,
-    cache: &'static LazyLock<Mutex<Option<(Instant, Vec<Value>)>>>,
+    cache: &'static AiringCache,
     days_before: i64,
     days_after: i64,
 ) -> Result<Vec<Value>, String> {
@@ -425,8 +426,7 @@ async fn airing_schedules(state: &AppState) -> Result<Vec<Value>, String> {
 }
 
 /// A two-week forward window for the "Upcoming Anime" rail.
-static UPCOMING_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
-    LazyLock::new(|| Mutex::new(None));
+static UPCOMING_CACHE: AiringCache = LazyLock::new(|| Mutex::new(None));
 async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
     let mut rows = cached_airing_window(state, &UPCOMING_CACHE, 0, 14).await?;
     let now = Utc::now();
@@ -471,17 +471,18 @@ async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
-pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
-    // Number("abc") is NaN → page 1 for anything malformed.
-    let page = q
-        .page
-        .as_deref()
-        .unwrap_or("1")
+fn parse_schedule_page(raw: Option<&str>) -> u64 {
+    raw.unwrap_or("1")
         .parse::<f64>()
         .ok()
         .filter(|v| v.is_finite() && *v >= 1.0)
         .map(|v| v.floor() as u64)
-        .unwrap_or(1);
+        .unwrap_or(1)
+}
+
+pub async fn schedule(State(state): State<AppState>, Query(q): Query<SchedQ>) -> impl IntoResponse {
+    // Number("abc") is NaN → page 1 for anything malformed.
+    let page = parse_schedule_page(q.page.as_deref());
 
     let schedules = match airing_schedules(&state).await {
         Ok(s) => s,
@@ -555,14 +556,17 @@ pub struct AzQ {
     pub page: Option<String>,
 }
 
-pub async fn az_list(State(state): State<AppState>, Query(q): Query<AzQ>) -> impl IntoResponse {
-    let raw = q.letter.unwrap_or_else(|| "A".into());
-    let letter = match raw.as_str() {
+fn normalize_az_letter(raw: Option<&str>) -> String {
+    match raw.unwrap_or("A") {
         "other" => "#".to_string(),
         "0-9" => "0".to_string(),
         s if s.len() == 1 && s.chars().all(|c| c.is_ascii_alphabetic()) => s.to_ascii_uppercase(),
         _ => "A".to_string(),
-    };
+    }
+}
+
+pub async fn az_list(State(state): State<AppState>, Query(q): Query<AzQ>) -> impl IntoResponse {
+    let letter = normalize_az_letter(q.letter.as_deref());
     let page = q
         .page
         .as_deref()
@@ -835,8 +839,8 @@ pub async fn search(State(state): State<AppState>, Query(q): Query<SearchQ>) -> 
         allanime_client::search_anime(&q),
         anilist::search_ani_list(&state.http, &q),
     );
-    if aa.is_err() && al.is_err() {
-        return err_502(&aa.unwrap_err());
+    if let (Err(aa_err), Err(_)) = (&aa, &al) {
+        return err_502(aa_err);
     }
     // Listings only show what's released — NOT_YET_RELEASED rows are dropped
     // here; the Schedule section is where upcoming titles still appear.
@@ -1048,4 +1052,91 @@ pub async fn random(State(state): State<AppState>, Query(q): Query<RandomQ>) -> 
             .unwrap_or_else(|_| "/".to_string())
     };
     Json(json!({ "url": url })).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_id_parser_accepts_digits() {
+        assert_eq!(parse_id(&Some("123".into())), Some(123));
+        assert_eq!(parse_id(&Some("0".into())), Some(0));
+    }
+
+    #[test]
+    fn numeric_id_parser_rejects_non_numeric_values() {
+        assert_eq!(parse_id(&Some("12a".into())), None);
+        assert_eq!(parse_id(&Some("-1".into())), None);
+        assert_eq!(parse_id(&Some(String::new())), None);
+        assert_eq!(parse_id(&None), None);
+    }
+
+    #[test]
+    fn schedule_page_defaults_to_one() {
+        assert_eq!(parse_schedule_page(None), 1);
+        assert_eq!(parse_schedule_page(Some("abc")), 1);
+        assert_eq!(parse_schedule_page(Some("0")), 1);
+    }
+
+    #[test]
+    fn schedule_page_floors_fractional_values() {
+        assert_eq!(parse_schedule_page(Some("2.9")), 2);
+        assert_eq!(parse_schedule_page(Some("3")), 3);
+    }
+
+    #[test]
+    fn az_letter_defaults_to_a() {
+        assert_eq!(normalize_az_letter(None), "A");
+        assert_eq!(normalize_az_letter(Some("bad")), "A");
+    }
+
+    #[test]
+    fn az_letter_uppercases_single_letters() {
+        assert_eq!(normalize_az_letter(Some("b")), "B");
+        assert_eq!(normalize_az_letter(Some("Z")), "Z");
+    }
+
+    #[test]
+    fn az_letter_maps_special_categories() {
+        assert_eq!(normalize_az_letter(Some("other")), "#");
+        assert_eq!(normalize_az_letter(Some("0-9")), "0");
+    }
+
+    #[test]
+    fn csv_splits_and_trims_values() {
+        assert_eq!(
+            csv(Some("Action, Drama".into())),
+            vec![json!("Action"), json!("Drama")]
+        );
+    }
+
+    #[test]
+    fn csv_ignores_empty_values() {
+        assert_eq!(csv(Some("Action,, ".into())), vec![json!("Action")]);
+        assert!(csv(None).is_empty());
+    }
+
+    #[test]
+    fn jst_time_is_formatted_in_japan_timezone() {
+        assert_eq!(format_jst(1_704_067_200), "09:00");
+    }
+
+    #[test]
+    fn schedule_day_index_is_monday_first() {
+        assert_eq!(day_index(1_704_067_200), 0);
+    }
+
+    #[test]
+    fn schedule_entries_sort_by_descending_score() {
+        let mut entries = vec![json!({"score": 7.0}), json!({"score": 9.0})];
+        sort_entries(&mut entries);
+        assert_eq!(entries[0]["score"], 9.0);
+    }
+
+    #[test]
+    fn score_conversion_rounds_to_one_decimal() {
+        assert_eq!(score_or_null(&json!(86)), json!(8.6));
+        assert!(score_or_null(&Value::Null).is_null());
+    }
 }

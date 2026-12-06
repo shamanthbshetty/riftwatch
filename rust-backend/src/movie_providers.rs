@@ -139,6 +139,10 @@ fn vidlink_token(tmdb_id: u32) -> String {
         .unwrap_or_default()
         .as_secs()
         + 120;
+    vidlink_token_with_expiry(tmdb_id, expiry)
+}
+
+fn vidlink_token_with_expiry(tmdb_id: u32, expiry: u64) -> String {
     let mut payload = tmdb_id.to_string().into_bytes();
     payload.extend_from_slice(&expiry.to_be_bytes());
     let cipher = XSalsa20Poly1305::new(Key::from_slice(&VIDLINK_PUBLIC_KEY));
@@ -155,15 +159,14 @@ fn vidlink_token(tmdb_id: u32) -> String {
 /// Direct MP4 + subtitles from VidLink's keyless stream API. Returns the
 /// proxied stream URL and language-tagged subtitle tracks, or None when the
 /// title has no playable source.
-async fn get_vidlink_direct(
-    client: &reqwest::Client,
+fn vidlink_paths(
+    token: &str,
     tmdb_id: u32,
     media_type: &str,
     season: Option<i64>,
     episode: Option<i64>,
-) -> Option<(String, Vec<Value>)> {
-    let token = vidlink_token(tmdb_id);
-    let (api_path, page_path) = if media_type == "tv" {
+) -> (String, String) {
+    if media_type == "tv" {
         let s = season.unwrap_or(1);
         let e = episode.unwrap_or(1);
         (
@@ -172,7 +175,18 @@ async fn get_vidlink_direct(
         )
     } else {
         (format!("/api/b/movie/{token}"), format!("/movie/{tmdb_id}"))
-    };
+    }
+}
+
+async fn get_vidlink_direct(
+    client: &reqwest::Client,
+    tmdb_id: u32,
+    media_type: &str,
+    season: Option<i64>,
+    episode: Option<i64>,
+) -> Option<(String, Vec<Value>)> {
+    let token = vidlink_token(tmdb_id);
+    let (api_path, page_path) = vidlink_paths(&token, tmdb_id, media_type, season, episode);
 
     let response = client
         .get(format!("https://vidlink.pro{api_path}?multiLang=0"))
@@ -337,4 +351,65 @@ pub async fn get_movie_stream(
     }
 
     Ok(json!({ "sources": sources, "subtitles": subtitles }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_encoding_matches_encode_uri_component() {
+        assert_eq!(encode_component("a b"), "a%20b");
+        assert_eq!(encode_component("a/b"), "a%2Fb");
+        assert_eq!(encode_component("a-b_c.d!~*'()"), "a-b_c.d!~*'()");
+    }
+
+    #[test]
+    fn vidlink_token_uses_a_zero_nonce() {
+        let token = vidlink_token_with_expiry(42, 1234);
+        let prefix = URL_SAFE_NO_PAD.decode(&token[..32]).unwrap();
+        assert_eq!(prefix, vec![0u8; 24]);
+    }
+
+    #[test]
+    fn vidlink_token_contains_the_id_and_expiry() {
+        let expiry = 1_700_000_000_u64;
+        let token = vidlink_token_with_expiry(42, expiry);
+        let boxed = URL_SAFE_NO_PAD.decode(token).unwrap();
+        let cipher = XSalsa20Poly1305::new(Key::from_slice(&VIDLINK_PUBLIC_KEY));
+        let payload = cipher
+            .decrypt(Nonce::from_slice(&[0u8; 24]), boxed[24..].as_ref())
+            .unwrap();
+        assert_eq!(&payload[..2], b"42");
+        assert_eq!(u64::from_be_bytes(payload[2..].try_into().unwrap()), expiry);
+    }
+
+    #[test]
+    fn vidlink_token_is_unpadded_base64url() {
+        let token = vidlink_token_with_expiry(42, 1234);
+        assert!(!token.contains('='));
+        assert!(!token.contains('+'));
+        assert!(!token.contains('/'));
+    }
+
+    #[test]
+    fn movie_paths_include_only_the_movie_id() {
+        let (api, page) = vidlink_paths("token", 42, "movie", Some(1), Some(2));
+        assert_eq!(api, "/api/b/movie/token");
+        assert_eq!(page, "/movie/42");
+    }
+
+    #[test]
+    fn tv_paths_include_season_and_episode() {
+        let (api, page) = vidlink_paths("token", 42, "tv", Some(2), Some(3));
+        assert_eq!(api, "/api/b/tv/token/2/3");
+        assert_eq!(page, "/tv/42/2/3");
+    }
+
+    #[test]
+    fn tv_paths_default_to_the_first_episode() {
+        let (api, page) = vidlink_paths("token", 42, "tv", None, None);
+        assert_eq!(api, "/api/b/tv/token/1/1");
+        assert_eq!(page, "/tv/42/1/1");
+    }
 }

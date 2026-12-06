@@ -50,8 +50,9 @@ static FAIL_CACHE: LazyLock<Mutex<HashMap<String, Instant>>> =
 const STREAM_TTL: Duration = Duration::from_secs(600);
 const STREAM_MAX: usize = 200;
 
-static STREAM_CACHE: LazyLock<Mutex<HashMap<String, (Instant, Vec<Value>)>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+type StreamCache = LazyLock<Mutex<HashMap<String, (Instant, Vec<Value>)>>>;
+
+static STREAM_CACHE: StreamCache = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn stream_cache_get(key: &str) -> Option<Vec<Value>> {
     let mut cache = STREAM_CACHE.lock().unwrap_or_else(|p| p.into_inner());
@@ -75,6 +76,10 @@ fn stream_cache_set(key: &str, sources: &[Value]) {
         }
     }
     cache.insert(key.to_string(), (Instant::now(), sources.to_vec()));
+}
+
+fn stream_cache_key(id: &str, ep: &str, mode: &str) -> String {
+    format!("{}|{}|{}", id, ep, mode)
 }
 
 fn note_failure(key: &str) {
@@ -554,7 +559,7 @@ async fn resolve_sources(
     let healthy: Vec<Value> = sources
         .iter()
         .zip(checks)
-        .filter_map(|(s, ok)| ok.then(|| s.clone()))
+        .filter_map(|(s, ok)| ok.then_some(s.clone()))
         .collect();
     if !healthy.is_empty() {
         sources = healthy;
@@ -605,7 +610,7 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
     let ep = ep_raw;
     let mode = mode_raw;
 
-    let fail_key = format!("{}|{}|{}", id, ep, mode);
+    let fail_key = stream_cache_key(&id, &ep, &mode);
     // The user's Retry must actually re-run the providers, not replay the
     // negative cache that got it here.
     let is_retry = q
@@ -662,5 +667,175 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
             note_failure(&fail_key);
             (StatusCode::BAD_GATEWAY, Json(json!({ "error": msg }))).into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embed_dub_detection_uses_the_url_path() {
+        assert!(embed_is_dub("https://player.test/watch/dub"));
+        assert!(embed_is_dub("https://player.test/watch/dub/?s=bcdn"));
+        assert!(embed_is_dub("https://player.test/watch/dub/"));
+    }
+
+    #[test]
+    fn embed_dub_detection_ignores_query_text() {
+        assert!(!embed_is_dub("https://player.test/watch?audio=dub"));
+        assert!(!embed_is_dub("https://player.test/watch/sub?s=dub"));
+    }
+
+    #[test]
+    fn embed_dub_detection_handles_malformed_urls() {
+        assert!(embed_is_dub("https://player.test/dub"));
+        assert!(embed_is_dub("not a url/dub"));
+        assert!(!embed_is_dub("not a url/sub"));
+    }
+
+    #[test]
+    fn source_cache_key_contains_all_dimensions() {
+        assert_eq!(stream_cache_key("abc", "2", "dub"), "abc|2|dub");
+        assert_ne!(
+            stream_cache_key("abc", "2", "sub"),
+            stream_cache_key("abc", "2", "dub")
+        );
+    }
+
+    #[test]
+    fn source_media_key_prefers_the_stream_url() {
+        let source = json!({"streamUrl": "stream", "embedUrl": "embed"});
+        assert_eq!(source_media_key(&source), "stream");
+    }
+
+    #[test]
+    fn source_media_key_falls_back_to_the_embed_url() {
+        let source = json!({"streamUrl": "", "embedUrl": "embed"});
+        assert_eq!(source_media_key(&source), "embed");
+    }
+
+    #[test]
+    fn source_media_key_is_empty_without_urls() {
+        assert_eq!(source_media_key(&json!({})), "");
+    }
+
+    #[test]
+    fn dub_sources_must_be_explicitly_dub_capable() {
+        let source = json!({
+            "serverName": "Server",
+            "embedUrl": "embed",
+            "streamUrl": "stream",
+            "dubCapable": false
+        });
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&source, true, &mut seen, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn dub_capable_sources_are_included() {
+        let source = json!({
+            "serverName": "Server",
+            "embedUrl": "embed",
+            "streamUrl": "stream",
+            "dubCapable": true
+        });
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&source, true, &mut seen, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["sourceName"], "Server");
+    }
+
+    #[test]
+    fn duplicate_media_is_removed_keeping_the_first_source() {
+        let first = json!({"serverName": "First", "embedUrl": "embed", "streamUrl": "same"});
+        let second = json!({"serverName": "Second", "embedUrl": "other", "streamUrl": "same"});
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&first, false, &mut seen, &mut out);
+        push_source(&second, false, &mut seen, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["sourceName"], "First");
+    }
+
+    #[test]
+    fn source_order_is_preserved() {
+        let first = json!({"serverName": "First", "streamUrl": "one"});
+        let second = json!({"serverName": "Second", "streamUrl": "two"});
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&first, false, &mut seen, &mut out);
+        push_source(&second, false, &mut seen, &mut out);
+        assert_eq!(out[0]["sourceName"], "First");
+        assert_eq!(out[1]["sourceName"], "Second");
+    }
+
+    #[test]
+    fn embed_sources_are_marked_as_embeds() {
+        let source = json!({"serverName": "Server", "embedUrl": "embed"});
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&source, false, &mut seen, &mut out);
+        assert_eq!(out[0]["isEmbed"], true);
+        assert!(out[0].get("streamUrl").is_none());
+    }
+
+    #[test]
+    fn stream_sources_are_not_marked_as_embeds() {
+        let source = json!({"serverName": "Server", "streamUrl": "stream"});
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&source, false, &mut seen, &mut out);
+        assert_eq!(out[0]["isEmbed"], false);
+    }
+
+    #[test]
+    fn source_metadata_is_copied_when_present() {
+        let source = json!({
+            "serverName": "Server",
+            "streamUrl": "stream",
+            "healthChecked": true,
+            "intro": 1,
+            "outro": 2,
+            "audioTrack": "en",
+            "subtitles": [{"label": "English"}]
+        });
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        push_source(&source, false, &mut seen, &mut out);
+        assert_eq!(out[0]["healthChecked"], true);
+        assert_eq!(out[0]["intro"], 1);
+        assert_eq!(out[0]["outro"], 2);
+        assert_eq!(out[0]["audioTrack"], "en");
+        assert_eq!(out[0]["subtitles"][0]["label"], "English");
+    }
+
+    #[test]
+    fn truthy_handles_supported_json_values() {
+        assert!(!truthy(None));
+        assert!(!truthy(Some(&Value::Null)));
+        assert!(truthy(Some(&json!(true))));
+        assert!(truthy(Some(&json!(1))));
+        assert!(!truthy(Some(&json!(0))));
+        assert!(truthy(Some(&json!("text"))));
+    }
+
+    #[test]
+    fn id_validation_accepts_provider_ids() {
+        assert!(RE_ID.is_match("abc-123"));
+        assert!(RE_ID.is_match("kitsu-abc"));
+        assert!(!RE_ID.is_match("abc/123"));
+        assert!(!RE_ID.is_match(""));
+    }
+
+    #[test]
+    fn episode_validation_accepts_numbers_only() {
+        assert!(RE_EP.is_match("12"));
+        assert!(RE_EP.is_match("12.5"));
+        assert!(!RE_EP.is_match("12.345"));
+        assert!(!RE_EP.is_match("episode-12"));
     }
 }

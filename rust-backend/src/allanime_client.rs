@@ -24,8 +24,11 @@ const TITLE_CACHE_MAX: usize = 1000;
 
 // Lookups are capped + bounded-parallel: 40 sequential AniList/Kitsu lookups
 // made every search take 12-40 s, all at once burns the rate limit.
+// The limit is None: the English-title enrichment is switched off because it
+// dominated search latency (see commit 19be167). Set it to Some(n) to turn the
+// enrichment back on for the first n rows that need it.
 const TITLE_LOOKUP_CONCURRENCY: usize = 8;
-const TITLE_LOOKUP_LIMIT: usize = 0;
+const TITLE_LOOKUP_LIMIT: Option<usize> = None;
 
 #[derive(Clone)]
 pub struct ShowName {
@@ -71,54 +74,35 @@ static TITLE_CACHE: LazyLock<Mutex<HashMap<String, Timed<Option<String>>>>> =
 
 // Primary frontend mirror + backend API host are env-overridable so a domain
 // seizure is a config change instead of a source edit.
-fn get_referer() -> String {
-    let mirror = env_str("ALLANIME_MIRROR", "mkissa.to");
-    let m = mirror
+fn normalize_host(raw: &str, default: &str) -> String {
+    let host = raw
         .trim()
         .trim_start_matches("https://")
         .trim_start_matches("http://")
         .trim_end_matches('/');
-    format!("https://{}", if m.is_empty() { "mkissa.to" } else { m })
+    if host.is_empty() {
+        default.to_string()
+    } else {
+        host.to_string()
+    }
+}
+
+fn get_referer() -> String {
+    let mirror = env_str("ALLANIME_MIRROR", "mkissa.to");
+    format!("https://{}", normalize_host(&mirror, "mkissa.to"))
 }
 
 fn get_api_bases() -> Vec<String> {
     let backend = env_str("ALLANIME_BACKEND", "mkissa.net");
-    let backend = backend
-        .trim()
-        .trim_start_matches("https://")
-        .trim_start_matches("http://")
-        .trim_end_matches('/');
-    let backend = if backend.is_empty() {
-        "mkissa.net"
-    } else {
-        backend
-    };
+    let backend = normalize_host(&backend, "mkissa.net");
     let mut bases = vec![format!("https://api.{}", backend)];
     // ALLANIME_FALLBACK_MIRRORS="allanime.day|api.allanime.day, ..." — each
     // entry is "page|backend" (backend half becomes the api host) or a full
     // backend/api URL used as-is.
     let raw = std::env::var("ALLANIME_FALLBACK_MIRRORS").unwrap_or_default();
     for entry in raw.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        let half = if entry.contains('|') {
-            entry.split('|').nth(1).unwrap_or(entry).trim()
-        } else {
-            entry
-        };
-        if half.is_empty() {
+        let Some(base) = fallback_mirror_base(entry) else {
             continue;
-        }
-        let base = if half.starts_with("http://") || half.starts_with("https://") {
-            normalize_base(half)
-        } else if half.starts_with("api.") {
-            format!("https://{}", normalize_base(half))
-        } else {
-            format!(
-                "https://api.{}",
-                normalize_base(
-                    half.trim_start_matches("https://")
-                        .trim_start_matches("http://")
-                )
-            )
         };
         if !bases.contains(&base) {
             bases.push(base);
@@ -127,10 +111,39 @@ fn get_api_bases() -> Vec<String> {
     bases
 }
 
+fn fallback_mirror_base(entry: &str) -> Option<String> {
+    let half = if entry.contains('|') {
+        entry.split('|').nth(1).unwrap_or(entry).trim()
+    } else {
+        entry
+    };
+    if half.is_empty() {
+        return None;
+    }
+    let base = if half.starts_with("http://") || half.starts_with("https://") {
+        normalize_base(half)
+    } else if half.starts_with("api.") {
+        format!("https://{}", normalize_base(half))
+    } else {
+        format!(
+            "https://api.{}",
+            normalize_base(
+                half.trim_start_matches("https://")
+                    .trim_start_matches("http://")
+            )
+        )
+    };
+    Some(base)
+}
+
 // ALLANIME_PROXY=https://host/?url=$URL wraps the target; a CONNECT-tunnel
 // proxy cannot be driven without an agent — ignored, direct is tried.
 fn apply_proxy(target: &str) -> String {
     let proxy = env_str("ALLANIME_PROXY", "");
+    apply_proxy_value(target, &proxy)
+}
+
+fn apply_proxy_value(target: &str, proxy: &str) -> String {
     if proxy.is_empty() {
         return target.to_string();
     }
@@ -142,7 +155,7 @@ fn apply_proxy(target: &str) -> String {
     }
     static TUNNEL: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"^http://[^/]*:\d+/?$").unwrap());
-    if TUNNEL.is_match(&proxy) {
+    if TUNNEL.is_match(proxy) {
         return target.to_string();
     }
     format!("{}/{}", proxy.trim_end_matches('/'), target)
@@ -343,16 +356,18 @@ pub async fn search_anime(query: &str) -> Result<Vec<Value>, String> {
     // Only rows missing englishName need a lookup, only the first
     // TITLE_LOOKUP_LIMIT of those, with bounded parallelism.
     let mut needs: Vec<usize> = Vec::new();
-    for (i, s) in edges.iter().enumerate() {
-        if needs.len() >= TITLE_LOOKUP_LIMIT {
-            break;
-        }
-        if s.get("englishName")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .is_empty()
-        {
-            needs.push(i);
+    if let Some(limit) = TITLE_LOOKUP_LIMIT {
+        for (i, s) in edges.iter().enumerate() {
+            if needs.len() >= limit {
+                break;
+            }
+            if s.get("englishName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .is_empty()
+            {
+                needs.push(i);
+            }
         }
     }
     let edges_ref: &Vec<Value> = &edges;
@@ -485,4 +500,120 @@ pub async fn get_show(id: &str) -> Result<ShowName, String> {
         }
     }
     Err(format!("Failed to fetch show: Error: {}", last))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_normalization_removes_scheme_and_slash() {
+        assert_eq!(
+            normalize_host("https://example.test/", "default"),
+            "example.test"
+        );
+        assert_eq!(
+            normalize_host("http://example.test", "default"),
+            "example.test"
+        );
+    }
+
+    #[test]
+    fn host_normalization_uses_the_default_when_blank() {
+        assert_eq!(normalize_host("  ", "default.test"), "default.test");
+    }
+
+    #[test]
+    fn referer_normalization_always_uses_https() {
+        assert_eq!(
+            format!(
+                "https://{}",
+                normalize_host("http://mirror.test", "mkissa.to")
+            ),
+            "https://mirror.test"
+        );
+    }
+
+    #[test]
+    fn fallback_mirror_uses_the_backend_half() {
+        assert_eq!(
+            fallback_mirror_base("page.test|api.backend.test").as_deref(),
+            Some("https://api.backend.test")
+        );
+    }
+
+    #[test]
+    fn fallback_mirror_accepts_a_full_api_url() {
+        assert_eq!(
+            fallback_mirror_base("https://api.backend.test/").as_deref(),
+            Some("https://api.backend.test")
+        );
+    }
+
+    #[test]
+    fn fallback_mirror_keeps_an_api_prefix() {
+        assert_eq!(
+            fallback_mirror_base("api.backend.test").as_deref(),
+            Some("https://api.backend.test")
+        );
+    }
+
+    #[test]
+    fn fallback_mirror_adds_the_api_prefix() {
+        assert_eq!(
+            fallback_mirror_base("backend.test").as_deref(),
+            Some("https://api.backend.test")
+        );
+    }
+
+    #[test]
+    fn empty_fallback_mirror_is_ignored() {
+        assert_eq!(fallback_mirror_base(""), None);
+        assert_eq!(fallback_mirror_base("page.test|"), None);
+    }
+
+    #[test]
+    fn proxy_without_a_template_prefixes_the_target() {
+        assert_eq!(
+            apply_proxy_value("https://target.test/api", "https://proxy.test"),
+            "https://proxy.test/https://target.test/api"
+        );
+    }
+
+    #[test]
+    fn proxy_template_encodes_the_target() {
+        assert_eq!(
+            apply_proxy_value("https://target.test/a b", "https://proxy.test/?url=$URL"),
+            "https://proxy.test/?url=https%3A%2F%2Ftarget.test%2Fa%20b"
+        );
+    }
+
+    #[test]
+    fn authenticated_proxy_is_ignored() {
+        assert_eq!(
+            apply_proxy_value("https://target.test", "http://user:pass@proxy.test"),
+            "https://target.test"
+        );
+    }
+
+    #[test]
+    fn connect_tunnel_proxy_is_ignored() {
+        assert_eq!(
+            apply_proxy_value("https://target.test", "http://proxy.test:8080"),
+            "https://target.test"
+        );
+    }
+
+    #[test]
+    fn episode_counts_accept_numbers_and_strings() {
+        assert_eq!(parse_count(&json!(12)), 12);
+        assert_eq!(parse_count(&json!("12")), 12);
+        assert_eq!(parse_count(&json!(" 12 episodes")), 12);
+    }
+
+    #[test]
+    fn episode_counts_reject_invalid_values() {
+        assert_eq!(parse_count(&json!("unknown")), 0);
+        assert_eq!(parse_count(&Value::Null), 0);
+    }
 }

@@ -189,14 +189,13 @@ async fn get_sources_result(
     // segment host (Cloudflare "Website Access Blocked") still serves a valid
     // playlist, so without this the source looks alive and every subtitle file
     // is fetched for a stream that can never play.
-    match crate::media_probe::probe_proxy_url(client, &stream_url).await {
-        crate::media_probe::Health::Dead => {
-            tracing::debug!("[megaplay] dropping unreachable stream: {}", file);
-            // Flagged so the caller can drop the source entirely instead of
-            // offering a dead embed page as a fallback.
-            return Some(json!({ "dead": true }));
-        }
-        _ => {}
+    if crate::media_probe::probe_proxy_url(client, &stream_url).await
+        == crate::media_probe::Health::Dead
+    {
+        tracing::debug!("[megaplay] dropping unreachable stream: {}", file);
+        // Flagged so the caller can drop the source entirely instead of
+        // offering a dead embed page as a fallback.
+        return Some(json!({ "dead": true }));
     }
 
     // Track files carry a language code in their path (track_1_ara.vtt) and
@@ -349,7 +348,7 @@ fn expand_key(key: &[u8; 32]) -> [u8; 240] {
     while bytes < 240 {
         let mut t = [w[bytes - 4], w[bytes - 3], w[bytes - 2], w[bytes - 1]];
         let word_idx = bytes / 4;
-        if word_idx % 8 == 0 {
+        if word_idx.is_multiple_of(8) {
             t = [
                 sbox[t[1] as usize],
                 sbox[t[2] as usize],
@@ -429,7 +428,7 @@ fn decrypt_block(rk: &[u8; 240], block: &mut [u8; 16]) {
 }
 
 fn aes256_cbc_decrypt(key: &[u8; 32], iv: &[u8; 16], data: &[u8]) -> Option<Vec<u8>> {
-    if data.is_empty() || data.len() % 16 != 0 {
+    if data.is_empty() || !data.len().is_multiple_of(16) {
         return None;
     }
     let rk = expand_key(key);

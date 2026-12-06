@@ -326,7 +326,7 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
             (Some(s), Some(e)) if is_int(s) && is_int(e) && s >= 1.0 && e >= 1.0 => {}
             _ => return bad_request("invalid params"),
         }
-    } else if season.map_or(false, |v| !is_int(v)) || episode.map_or(false, |v| !is_int(v)) {
+    } else if season.is_some_and(|v| !is_int(v)) || episode.is_some_and(|v| !is_int(v)) {
         return bad_request("invalid params");
     }
 

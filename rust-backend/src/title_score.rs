@@ -146,7 +146,7 @@ fn base_score(q: &str, c: &str) -> i32 {
     if c == q {
         return 1000;
     }
-    if c.starts_with(&q) {
+    if c.starts_with(q) {
         return 700 - c.len() as i32;
     }
 
@@ -180,8 +180,8 @@ fn base_score(q: &str, c: &str) -> i32 {
         - ((c_words.len().saturating_sub(hits)) as f64 * 25.0);
 
     // Season agreement/disagreement.
-    if let Some(q_season) = season_of(&q) {
-        match season_of(&c) {
+    if let Some(q_season) = season_of(q) {
+        match season_of(c) {
             Some(c_season) if c_season == q_season => score += SEASON_BONUS as f64,
             Some(_) => score -= SEASON_PENALTY as f64,
             // Query wants season N but the candidate names no season —

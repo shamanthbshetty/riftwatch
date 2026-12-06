@@ -178,7 +178,7 @@ async fn search_anime(
     }
 
     candidates.retain(|c| c.rank >= 0);
-    candidates.sort_by(|a, b| a.rank.cmp(&b.rank));
+    candidates.sort_by_key(|c| c.rank);
     Ok(candidates)
 }
 

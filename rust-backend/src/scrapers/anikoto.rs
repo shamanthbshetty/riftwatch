@@ -180,8 +180,50 @@ fn rank_candidates(body: &str, title: &str) -> Vec<(String, i32)> {
             consider(node.attr("href"), &name, title, &mut seen, &mut candidates);
         }
     }
-    candidates.sort_by(|a, b| a.1.cmp(&b.1));
+    candidates.sort_by_key(|(_, rank)| *rank);
     candidates
+}
+
+fn extract_data_id(body: &str) -> Option<String> {
+    RE_DATA_ID.captures(body).map(|c| c[1].to_string())
+}
+
+fn select_server_jobs(
+    srv_html: &str,
+    mode: &str,
+    ep: &str,
+) -> Result<(Vec<(String, String)>, bool), String> {
+    let srv_doc = Html::parse_document(srv_html);
+
+    // Servers live under div.type[data-type="sub"|"dub"]. When the response
+    // declares types we must never fall back to the other variant.
+    let mut server_nodes: Vec<ElementRef> = srv_doc
+        .select(&sel(&format!(
+            "div.type[data-type=\"{}\"] li[data-link-id]",
+            mode
+        )))
+        .collect();
+    // Whether the audio variant was proven: only a data-type-scoped match proves
+    // it. The untyped fallback (response carries no type info at all) does not.
+    let verified = !server_nodes.is_empty();
+    if server_nodes.is_empty() && srv_doc.select(&sel("div.type[data-type]")).next().is_none() {
+        server_nodes = srv_doc.select(&sel("li[data-link-id]")).collect();
+    }
+    if server_nodes.is_empty() {
+        return Err(format!("No {} servers for episode {}", mode, ep));
+    }
+
+    let jobs = server_nodes
+        .iter()
+        .filter_map(|n| {
+            let link_id = n.attr("data-link-id").filter(|s| !s.is_empty())?;
+            Some((
+                link_id.to_string(),
+                n.text().collect::<String>().trim().to_string(),
+            ))
+        })
+        .collect();
+    Ok((jobs, verified))
 }
 
 async fn resolve_from_mirror(
@@ -265,10 +307,7 @@ async fn resolve_episode(
 
     // 2. Watch page -> data-id
     let watch_body = get_text(client, &absolute, 8000).await?;
-    let data_id = RE_DATA_ID
-        .captures(&watch_body)
-        .map(|c| c[1].to_string())
-        .ok_or("Could not resolve anime ID")?;
+    let data_id = extract_data_id(&watch_body).ok_or("Could not resolve anime ID")?;
     tracing::debug!("[anikoto] {} data-id={}", label, data_id);
 
     // 3. Episode list -> target episode's server payload
@@ -318,40 +357,7 @@ async fn resolve_episode(
         .ok()
         .and_then(|v| v.get("result").and_then(|r| r.as_str()).map(String::from))
         .unwrap_or_default();
-    let (jobs, verified) = {
-        let srv_doc = Html::parse_document(&srv_html);
-
-        // Servers live under div.type[data-type="sub"|"dub"]. When the response
-        // declares types we must never fall back to the other variant.
-        let mut server_nodes: Vec<ElementRef> = srv_doc
-            .select(&sel(&format!(
-                "div.type[data-type=\"{}\"] li[data-link-id]",
-                mode
-            )))
-            .collect();
-        // Whether the audio variant was proven: only a data-type-scoped match proves
-        // it. The untyped fallback (response carries no type info at all) does not.
-        let verified = !server_nodes.is_empty();
-        if server_nodes.is_empty() && srv_doc.select(&sel("div.type[data-type]")).next().is_none() {
-            server_nodes = srv_doc.select(&sel("li[data-link-id]")).collect();
-        }
-        if server_nodes.is_empty() {
-            return Err(format!("No {} servers for episode {}", mode, ep));
-        }
-
-        // Collect owned data first so no non-Send ElementRef survives an await.
-        let jobs: Vec<(String, String)> = server_nodes
-            .iter()
-            .filter_map(|n| {
-                let link_id = n.attr("data-link-id").filter(|s| !s.is_empty())?;
-                Some((
-                    link_id.to_string(),
-                    n.text().collect::<String>().trim().to_string(),
-                ))
-            })
-            .collect();
-        (jobs, verified)
-    };
+    let (jobs, verified) = select_server_jobs(&srv_html, mode, ep)?;
     tracing::debug!(
         "[anikoto] {} mode={} servers={} verified={}",
         label,
@@ -392,6 +398,9 @@ async fn resolve_episode(
 
 // Returns Ok(None) for a silent skip (no embed URL / unsafe) and Err for a
 // failure that should become the reported lastError.
+// The parameter list mirrors the server HTML attributes one-to-one; grouping
+// them would obscure which field each value came from.
+#[allow(clippy::too_many_arguments)]
 async fn try_server(
     client: &reqwest::Client,
     host: &str,
@@ -598,4 +607,138 @@ pub async fn get_anikoto_embeds(
         cache_set(key, json!(results));
     }
     Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn consider_ignores_empty_links() {
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::new();
+        consider(None, "Naruto", "Naruto", &mut seen, &mut candidates);
+        consider(Some(""), "Naruto", "Naruto", &mut seen, &mut candidates);
+        assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn consider_keeps_the_best_identity_rank() {
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::new();
+        consider(
+            Some("/show"),
+            "Naruto",
+            "Naruto",
+            &mut seen,
+            &mut candidates,
+        );
+        assert_eq!(candidates[0].1, 0);
+    }
+
+    #[test]
+    fn consider_deduplicates_hrefs() {
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::new();
+        consider(
+            Some("/show"),
+            "Naruto",
+            "Naruto",
+            &mut seen,
+            &mut candidates,
+        );
+        consider(
+            Some("/show"),
+            "Naruto",
+            "Naruto",
+            &mut seen,
+            &mut candidates,
+        );
+        assert_eq!(candidates.len(), 1);
+    }
+
+    #[test]
+    fn consider_rejects_an_unrelated_title() {
+        let mut seen = HashSet::new();
+        let mut candidates = Vec::new();
+        consider(
+            Some("/other"),
+            "Bleach",
+            "Naruto",
+            &mut seen,
+            &mut candidates,
+        );
+        assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn rank_candidates_puts_the_exact_title_first() {
+        let body = r#"
+            <div id="list-items">
+                <div class="item"><a class="name" href="/other">Bleach</a></div>
+                <div class="item"><a class="name" href="/right">Naruto</a></div>
+            </div>"#;
+        let ranked = rank_candidates(body, "Naruto");
+        assert_eq!(ranked[0].0, "/right");
+        assert_eq!(ranked[0].1, 0);
+    }
+
+    #[test]
+    fn rank_candidates_supports_the_legacy_listing_markup() {
+        let body = r#"
+            <div class="ani"><a href="/show" title="Naruto"><img alt="Naruto"></a></div>
+            <div class="ani"><a href="/other" title="Bleach"></a></div>"#;
+        let ranked = rank_candidates(body, "Naruto");
+        assert_eq!(ranked.len(), 1);
+        assert_eq!(ranked[0].0, "/show");
+    }
+
+    #[test]
+    fn data_id_is_extracted_from_the_watch_page() {
+        assert_eq!(
+            extract_data_id(r#"<div data-id="12345"></div>"#).as_deref(),
+            Some("12345")
+        );
+    }
+
+    #[test]
+    fn data_id_extraction_rejects_missing_ids() {
+        assert_eq!(extract_data_id("<div></div>"), None);
+        assert_eq!(extract_data_id(r#"data-id="abc""#), None);
+    }
+
+    #[test]
+    fn server_selection_uses_the_requested_sub_block() {
+        let html = r#"
+            <div class="type" data-type="sub"><ul><li data-link-id="s1">Sub</li></ul></div>
+            <div class="type" data-type="dub"><ul><li data-link-id="d1">Dub</li></ul></div>"#;
+        let (jobs, verified) = select_server_jobs(html, "sub", "1").unwrap();
+        assert_eq!(jobs, vec![("s1".to_string(), "Sub".to_string())]);
+        assert!(verified);
+    }
+
+    #[test]
+    fn server_selection_uses_the_requested_dub_block() {
+        let html = r#"
+            <div class="type" data-type="sub"><ul><li data-link-id="s1">Sub</li></ul></div>
+            <div class="type" data-type="dub"><ul><li data-link-id="d1">Dub</li></ul></div>"#;
+        let (jobs, verified) = select_server_jobs(html, "dub", "1").unwrap();
+        assert_eq!(jobs[0].0, "d1");
+        assert!(verified);
+    }
+
+    #[test]
+    fn server_selection_does_not_fall_back_to_the_other_variant() {
+        let html =
+            r#"<div class="type" data-type="sub"><ul><li data-link-id="s1">Sub</li></ul></div>"#;
+        assert!(select_server_jobs(html, "dub", "1").is_err());
+    }
+
+    #[test]
+    fn untyped_server_fallback_is_not_verified() {
+        let html = r#"<ul><li data-link-id="one">Server</li></ul>"#;
+        let (jobs, verified) = select_server_jobs(html, "dub", "1").unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert!(!verified);
+    }
 }

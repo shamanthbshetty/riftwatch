@@ -255,6 +255,17 @@ fn avail_detail(s: &Value) -> AvailDetail {
     }
 }
 
+fn estimated_episode_detail(count: i64) -> AvailDetail {
+    AvailDetail {
+        sub: (1..=count).map(|i| i.to_string()).collect(),
+        dub: (1..=count).map(|i| i.to_string()).collect(),
+    }
+}
+
+fn parse_anilist_id(id: &str) -> Option<i64> {
+    id.trim_start_matches("mal-").parse::<i64>().ok()
+}
+
 /// Rebuild a ShowDetail from an AllAnime `show` node (raw _id fallback when the
 /// node's own is missing).
 fn show_from_allanime(s: &Value, fallback_id: &str) -> ShowDetail {
@@ -349,9 +360,9 @@ async fn resolve_anilist_by_id(
     anilist_id: &str,
     fields: &[&str],
 ) -> Result<Option<ShowDetail>, String> {
-    let id_num = match anilist_id.trim_start_matches("mal-").parse::<i64>() {
-        Ok(n) => n,
-        Err(_) => return Ok(None),
+    let id_num = match parse_anilist_id(anilist_id) {
+        Some(n) => n,
+        None => return Ok(None),
     };
     let mut upstream_err: Option<String> = None;
     for field in fields {
@@ -402,10 +413,7 @@ async fn resolve_anilist_by_id(
         // (null on airing titles) only as a fallback.
         let ep_count = media["episodes"].as_i64().unwrap_or(0);
         let mut episodes_estimated = ep_count > 0;
-        let mut detail = AvailDetail {
-            sub: (1..=ep_count).map(|i| i.to_string()).collect(),
-            dub: (1..=ep_count).map(|i| i.to_string()).collect(),
-        };
+        let mut detail = estimated_episode_detail(ep_count);
         // Canonical (AllAnime) id, so a watchlist entry written from any id
         // namespace resolves on every route.
         let mut show_id = anilist_id.to_string(); // keeps the `mal-` namespace when present
@@ -474,10 +482,7 @@ async fn resolve_title_fallback(
         .unwrap_or_default();
     let ep_count = media["episodes"].as_i64().unwrap_or(0);
     let mut episodes_estimated = ep_count > 0;
-    let mut detail = AvailDetail {
-        sub: (1..=ep_count).map(|i| i.to_string()).collect(),
-        dub: (1..=ep_count).map(|i| i.to_string()).collect(),
-    };
+    let mut detail = estimated_episode_detail(ep_count);
     let mut show_id = String::new();
     if let Some(aa) = avail_by_allanime_name(client, title_name).await {
         show_id = aa.id;
@@ -859,5 +864,89 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> impl 
             )
                 .into_response(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_is_stripped_and_whitespace_is_collapsed() {
+        assert_eq!(strip_html("<p>Hello</p> <b>world</b>"), "Hello world");
+    }
+
+    #[test]
+    fn plain_text_is_unchanged() {
+        assert_eq!(strip_html("plain text"), "plain text");
+    }
+
+    #[test]
+    fn availability_detail_reads_sub_and_dub_lists() {
+        let show = json!({"availableEpisodesDetail": {
+            "sub": ["1", "2"], "dub": ["1"]
+        }});
+        let detail = avail_detail(&show);
+        assert_eq!(detail.sub, vec!["1", "2"]);
+        assert_eq!(detail.dub, vec!["1"]);
+    }
+
+    #[test]
+    fn availability_detail_defaults_to_empty_lists() {
+        let detail = avail_detail(&json!({}));
+        assert!(detail.sub.is_empty());
+        assert!(detail.dub.is_empty());
+    }
+
+    #[test]
+    fn estimated_episode_detail_is_one_based() {
+        let detail = estimated_episode_detail(3);
+        assert_eq!(detail.sub, vec!["1", "2", "3"]);
+        assert_eq!(detail.dub, vec!["1", "2", "3"]);
+    }
+
+    #[test]
+    fn estimated_episode_detail_handles_zero_episodes() {
+        assert!(estimated_episode_detail(0).sub.is_empty());
+    }
+
+    #[test]
+    fn anilist_id_parser_accepts_numeric_ids() {
+        assert_eq!(parse_anilist_id("123"), Some(123));
+        assert_eq!(parse_anilist_id("mal-456"), Some(456));
+    }
+
+    #[test]
+    fn anilist_id_parser_rejects_invalid_ids() {
+        assert_eq!(parse_anilist_id("abc"), None);
+        assert_eq!(parse_anilist_id(""), None);
+    }
+
+    #[test]
+    fn show_mapping_uses_the_allanime_id() {
+        let show = show_from_allanime(&json!({"_id": "abc", "name": "Name"}), "fallback");
+        assert_eq!(show.id, "abc");
+        assert_eq!(show.name, "Name");
+    }
+
+    #[test]
+    fn show_mapping_uses_the_fallback_id() {
+        let show = show_from_allanime(&json!({"name": "Name"}), "fallback");
+        assert_eq!(show.id, "fallback");
+    }
+
+    #[test]
+    fn show_mapping_prefers_the_english_title() {
+        let show = show_from_allanime(
+            &json!({"name": "Short", "englishName": "English Title"}),
+            "fallback",
+        );
+        assert_eq!(show.name, "English Title");
+    }
+
+    #[test]
+    fn json_names_extracts_named_nodes() {
+        let nodes = json!([{"name": "One"}, {"other": "Two"}, {"name": "Three"}]);
+        assert_eq!(json_names(&nodes), vec!["One", "Three"]);
     }
 }

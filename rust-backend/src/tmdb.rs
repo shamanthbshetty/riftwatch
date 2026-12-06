@@ -28,17 +28,12 @@ fn shared_client() -> &'static reqwest::Client {
     })
 }
 
-/// GET a TMDB path with api_key, retrying 5xx up to 3 times (4xx bails out).
-pub async fn tmdb_fetch(
-    client: &reqwest::Client,
-    path: &str,
-    params: &[(&str, String)],
-) -> Result<Value, String> {
+fn build_url_with_key(path: &str, params: &[(&str, String)], api_key: &str) -> String {
     let mut url = format!(
         "{}{}?api_key={}",
         TMDB_BASE,
         path,
-        urlencoding::encode(&key())
+        urlencoding::encode(api_key)
     );
     for (k, v) in params {
         url.push('&');
@@ -48,6 +43,20 @@ pub async fn tmdb_fetch(
             urlencoding::encode(v)
         ));
     }
+    url
+}
+
+fn build_url(path: &str, params: &[(&str, String)]) -> String {
+    build_url_with_key(path, params, &key())
+}
+
+/// GET a TMDB path with api_key, retrying 5xx up to 3 times (4xx bails out).
+pub async fn tmdb_fetch(
+    client: &reqwest::Client,
+    path: &str,
+    params: &[(&str, String)],
+) -> Result<Value, String> {
+    let url = build_url(path, params);
     for attempt in 0..3u32 {
         match client
             .get(&url)
@@ -91,7 +100,7 @@ pub fn is_released(r: &Value) -> bool {
     } else {
         nonempty(r["release_date"].as_str()).or_else(|| nonempty(r["first_air_date"].as_str()))
     };
-    date.map_or(true, |d| d <= today.as_str())
+    date.is_none_or(|d| d <= today.as_str())
 }
 
 fn nonempty(s: Option<&str>) -> Option<&str> {
@@ -349,7 +358,7 @@ pub async fn trailer_by_title(
             }
         }
 
-        candidates.sort_by(|a, b| b.0.cmp(&a.0));
+        candidates.sort_by_key(|(score, _, _)| std::cmp::Reverse(*score));
         for (_, is_tv, id) in candidates.into_iter().take(3) {
             if let Ok(v) = videos(client, is_tv, &id).await {
                 if let Some(trailer) = pick_youtube_trailer(&v) {
@@ -375,7 +384,7 @@ pub async fn recommendations(
             obj.insert("media_type".into(), json!(typ));
             Value::Object(obj)
         })
-        .filter(|r| is_released(r))
+        .filter(is_released)
         .collect())
 }
 
@@ -444,10 +453,11 @@ async fn tv_id_by_title(client: &reqwest::Client, title: &str) -> Option<u64> {
     let mut best: Option<(i32, u64)> = None;
     for r in results(&data) {
         let mut score = 0;
-        for cand in [r["name"].as_str(), r["original_name"].as_str()] {
-            if let Some(c) = cand {
-                score = score.max(title_score::score_title(t, c));
-            }
+        for c in [r["name"].as_str(), r["original_name"].as_str()]
+            .into_iter()
+            .flatten()
+        {
+            score = score.max(title_score::score_title(t, c));
         }
         if score < 700 {
             continue;
@@ -524,4 +534,117 @@ pub async fn episode_titles(client: &reqwest::Client, title: &str) -> Result<Val
         }
     }
     Ok(Value::Object(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tmdb_url_contains_the_api_key() {
+        let url = build_url_with_key("/movie/1", &[], "secret key");
+        assert_eq!(
+            url,
+            "http://api.themoviedb.org/3/movie/1?api_key=secret%20key"
+        );
+    }
+
+    #[test]
+    fn tmdb_url_appends_query_parameters() {
+        let url = build_url_with_key(
+            "/search/multi",
+            &[("query", "Dune".into()), ("page", "2".into())],
+            "key",
+        );
+        assert_eq!(
+            url,
+            "http://api.themoviedb.org/3/search/multi?api_key=key&query=Dune&page=2"
+        );
+    }
+
+    #[test]
+    fn tmdb_url_encodes_parameter_names_and_values() {
+        let url = build_url_with_key("/x", &[("include adult", "a&b".into())], "key");
+        assert!(url.contains("include%20adult=a%26b"));
+    }
+
+    #[test]
+    fn released_movies_accept_today() {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let row = json!({"media_type": "movie", "release_date": today});
+        assert!(is_released(&row));
+    }
+
+    #[test]
+    fn unreleased_movies_are_rejected() {
+        let tomorrow = (chrono::Local::now() + chrono::Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
+        let row = json!({"media_type": "movie", "release_date": tomorrow});
+        assert!(!is_released(&row));
+    }
+
+    #[test]
+    fn missing_release_dates_are_kept() {
+        assert!(is_released(&json!({"media_type": "movie"})));
+    }
+
+    #[test]
+    fn video_rank_requires_youtube_and_a_key() {
+        assert_eq!(video_rank(&json!({"site": "Vimeo", "key": "x"})), None);
+        assert_eq!(video_rank(&json!({"site": "YouTube", "key": ""})), None);
+    }
+
+    #[test]
+    fn official_english_trailers_rank_above_teasers() {
+        let trailer = video_rank(&json!({
+            "site": "YouTube", "key": "a", "type": "Trailer", "official": true, "iso_639_1": "en"
+        }))
+        .unwrap();
+        let teaser = video_rank(&json!({
+            "site": "YouTube", "key": "b", "type": "Teaser"
+        }))
+        .unwrap();
+        assert!(trailer > teaser);
+    }
+
+    #[test]
+    fn youtube_trailer_picker_returns_the_best_video() {
+        let videos = json!({"results": [
+            {"site": "YouTube", "key": "teaser", "type": "Teaser"},
+            {"site": "YouTube", "key": "trailer", "type": "Trailer", "official": true}
+        ]});
+        assert_eq!(pick_youtube_trailer(&videos).unwrap()["id"], "trailer");
+    }
+
+    #[test]
+    fn youtube_trailer_picker_ignores_non_youtube_videos() {
+        let videos = json!({"results": [{"site": "Vimeo", "key": "x"}]});
+        assert!(pick_youtube_trailer(&videos).is_none());
+    }
+
+    #[test]
+    fn candidate_score_rejects_far_year_mismatches() {
+        assert_eq!(
+            score_tmdb_candidate("Dune", &["Dune"], Some(1984), Some(2020), false, false),
+            None
+        );
+    }
+
+    #[test]
+    fn candidate_score_rewards_an_exact_year() {
+        let exact =
+            score_tmdb_candidate("Dune", &["Dune"], Some(2020), Some(2020), false, false).unwrap();
+        let near =
+            score_tmdb_candidate("Dune", &["Dune"], Some(2021), Some(2020), false, false).unwrap();
+        assert!(exact > near);
+    }
+
+    #[test]
+    fn year_extraction_reads_the_first_date_component() {
+        assert_eq!(
+            year_of(&json!({"release_date": "2020-01-02"}), &["release_date"]),
+            Some(2020)
+        );
+    }
 }

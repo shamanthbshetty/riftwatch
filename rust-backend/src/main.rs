@@ -7,11 +7,11 @@ use axum::{
 use serde_json::json;
 use std::net::SocketAddr;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 mod allanime_client;
 mod anilist;
 mod config;
+mod logging;
 mod media_probe;
 mod movie_providers;
 mod routes;
@@ -38,13 +38,8 @@ pub struct AppState {
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     config::load_env();
+    logging::init();
     anilist::memo_load();
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
 
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
