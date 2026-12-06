@@ -359,7 +359,9 @@ export function addToHistory(item: Omit<HistoryItem, "timestamp">) {
   // kitsu-…). Drop an existing row for the same episode under ANY alias, not
   // just the exact id, or a revisit creates a second copy of the show.
   const row: HistoryItem = { ...item, timestamp: Date.now() };
-  const hist = getHistory().filter((i) => !(i.ep === row.ep && sameHistoryShow(i, row)));
+  // Past bug: sub and dub rows for the same episode replaced each other, so
+  // changing audio language made the previous language look unwatched.
+  const hist = getHistory().filter((i) => !(i.ep === row.ep && i.mode === row.mode && sameHistoryShow(i, row)));
   hist.unshift(row);
   if (hist.length > 100) hist.length = 100;
   set("history", hist);
@@ -404,11 +406,17 @@ function validMalId(h: Pick<HistoryItem, "malId">): string {
 }
 
 function normalizeText(value?: string): string {
-  return (value || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
-    .trim();
+  return (
+    (value || "")
+      // Past bug: the character class was double-escaped, so punctuation stayed
+      // in title keys and aliases for the same show never grouped together.
+      .normalize("NFKD")
+      .replace(/([\p{Script=Latin}])\p{M}+/gu, "$1")
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
 }
 
 function titleKeys(h: HistoryItem): string[] {

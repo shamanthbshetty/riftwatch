@@ -8,13 +8,19 @@ function validMalId(value?: string): string {
   return id && id !== "0" ? id : "";
 }
 
-/** Title key for cross-source comparisons (punctuation/case insensitive). */
+/** Title key for cross-source comparisons (punctuation/case/diacritic insensitive). */
 export function normalizeShowTitle(value?: string): string {
-  return (value || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return (
+    (value || "")
+      // Past bug: provider spellings differed only by accents ("Hōzuki" vs
+      // "Hozuki"), so those entries looked like different shows.
+      .normalize("NFKD")
+      .replace(/([\p{Script=Latin}])\p{M}+/gu, "$1")
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
 }
 
 export interface MatchableEntry {
