@@ -251,7 +251,7 @@ export default function SearchOverlay({
               // Full navigation: a static export has no RSC payload for a
               // query-string route, so a router.push can hang on the
               // loading boundary instead of opening the filter page.
-              window.location.href = `/browse/filter${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`;
+              window.location.assign(`/browse/filter${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
             }}
             title="Filter search results"
             aria-label="Filter search results"
