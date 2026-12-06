@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     // Tauri desktop build artifacts — not project code.
     "src-tauri/target/**",
     "src-tauri/gen/**",
+    // Test coverage report — generated, not project code.
+    "coverage/**",
   ]),
 ]);
 
