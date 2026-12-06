@@ -9,6 +9,11 @@ import VideoPlayer from "@/components/VideoPlayer";
 import IframePlayer from "@/components/IframePlayer";
 import SubDubToggle from "@/components/SubDubToggle";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
+import EpisodeGrid from "@/components/watch/EpisodeGrid";
+import { preferredSourceIndex, SOURCE_PREF_KEY } from "@/components/watch/source-pref";
+import { useShowInfo, EP_NOT_FOUND } from "@/components/watch/use-show-info";
+import { useSkipIntervals } from "@/components/watch/use-skip-intervals";
+import type { Source } from "@/components/watch/types";
 
 import {
   addToHistory,
@@ -19,8 +24,6 @@ import {
   setWatchlistStatus,
   setAutoplayPref,
   setSkipPref,
-  setShowCache,
-  setTitlesCache,
   type WatchStatus,
 } from "@/lib/storage";
 import { sameShow } from "@/lib/show-id";
@@ -30,79 +33,8 @@ import { useToast } from "@/lib/toast";
 import { backendMediaUrl, backendUrl } from "@/lib/api-base";
 import { invoke } from "@tauri-apps/api/core";
 
-interface Source {
-  sourceName: string;
-  sourceUrl: string;
-  type: string;
-  isEmbed?: boolean;
-  streamUrl?: string;
-  subtitles?: { label: string; url: string; srclang?: string }[];
-  intro?: { start: number; end: number };
-  outro?: { start: number; end: number };
-  downloads?: { sourceName: string; downloadUrl: string };
-  note?: string;
-  audioTrack?: string;
-}
-
-interface ShowInfo {
-  /** Canonical id (/api/episodes _id) — used for watchlist identity. */
-  _id: string;
-  name: string;
-  englishName?: string;
-  thumbnail: string;
-  malId: string;
-  sub: number;
-  dub: number;
-  allSubEps: number[];
-  allDubEps: number[];
-}
-
 const EMPTY_SOURCES: Source[] = [];
 const EMPTY_SUBTITLES: NonNullable<Source["subtitles"]> = [];
-const EMPTY_TITLES: Record<string, string> = {};
-const TITLES_CACHE_PREFIX = "rw:titles:";
-const SOURCE_PREF_KEY = "rw:source-pref";
-
-/** Remember the provider the user picked so it survives episode/show changes. */
-function preferredSourceIndex(sources: Source[]): number {
-  try {
-    const name = localStorage.getItem(SOURCE_PREF_KEY);
-    if (!name) return 0;
-    const index = sources.findIndex((s) => s.sourceName === name);
-    return index >= 0 ? index : 0;
-  } catch {
-    return 0;
-  }
-}
-
-// Episode names come from a separate upstream lookup. Keep them next to the
-// cached show info so repeat visits can render names instantly, before the
-// network responds.
-function readCachedTitles(id: string): Record<string, string> {
-  if (typeof window === "undefined") return EMPTY_TITLES;
-  try {
-    return JSON.parse(localStorage.getItem(`${TITLES_CACHE_PREFIX}${id}`) || "{}") || EMPTY_TITLES;
-  } catch {
-    return EMPTY_TITLES;
-  }
-}
-
-// Only used when the backend proves the id doesn't exist (404). A failed
-// upstream lookup must not render this.
-const EP_NOT_FOUND = "This anime could not be found. The link may be outdated.";
-const EP_UPSTREAM_DOWN = "Couldn't load this anime right now — the lookup service didn't respond. Try again.";
-
-interface SkipInterval {
-  start: number;
-  end: number;
-}
-interface AniskipResult {
-  skipType: string;
-  interval: { startTime: number; endTime: number };
-}
-// Skip times are crowd-sourced and effectively static per episode — one
-// network call per episode per session, cached for revisits.
-const skipCache = new Map<string, { intro: SkipInterval | null; outro: SkipInterval | null }>();
 
 function WatchContent() {
   const searchParams = useSearchParams();
@@ -133,10 +65,8 @@ function WatchContent() {
   const epPage = epPageState.page;
   const setEpPage = (p: number) => setEpPageState({ key: epPageKey, page: p });
   const [retryKey, setRetryKey] = useState(0);
-  const [epLoadKey, setEpLoadKey] = useState(0);
   const [epJump, setEpJump] = useState("");
   const [epUnwatched, setEpUnwatched] = useState(false);
-  const EP_PAGE_SIZE = 100;
   // Auto-resume: if no ep param, check history for last watched. The guard is a
   // ref because it's bookkeeping, not something we render.
   const resumedRef = useRef(false);
@@ -155,20 +85,17 @@ function WatchContent() {
   const history = useAllHistory();
   const { toast } = useToast();
 
+  // Title is only a fallback for name resolution — capture whatever is
+  // available when the fetch fires, but never refetch just because it arrived.
+  // Updated in an effect (refs are not render-time values).
+  const titleRef = useRef<string>(titleParam_url ? decodeURIComponent(titleParam_url) : "");
+
   // Series metadata is keyed by show id.
-  const [episodesState, setEpisodesState] = useState<{
-    id: string;
-    titles: Record<string, string>;
-    showInfo: ShowInfo | null;
-    epError: string;
-  } | null>(null);
-  const meta = episodesState?.id === id ? episodesState : null;
-  const showInfo = meta?.showInfo ?? null;
-  const cachedEpTitles = useMemo(() => readCachedTitles(id), [id]);
-  // Fresh titles win; while they load (or on a cached/offline visit) show the
-  // names saved from last time instead of blank rows.
-  const epTitles = meta?.titles && Object.keys(meta.titles).length ? meta.titles : cachedEpTitles;
-  const epError = meta?.epError ?? "";
+  const { showInfo, epTitles, epError, setEpError, reload } = useShowInfo(id, titleRef);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    if (showInfo?.name) titleRef.current = showInfo.name;
+  }, [showInfo?.name]);
 
   // Matched against every identity this page can prove — the entry may have
   // been added from a different surface (detail page/spotlight/schedule) that
@@ -201,54 +128,14 @@ function WatchContent() {
   // showInfo.name: when metadata lands late that would change the key, blank the
   // player and refire the fetch (double fetch + playback restart).
   const streamKey = `${id}|${ep}|${mode}|${retryKey}`;
-  // Title is only a fallback for name resolution — capture whatever is
-  // available when the fetch fires, but never refetch just because it arrived.
-  // Updated in an effect (refs are not render-time values).
-  const titleRef = useRef<string>(titleParam_url ? decodeURIComponent(titleParam_url) : "");
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability
-    if (showInfo?.name) titleRef.current = showInfo.name;
-  }, [showInfo?.name]);
 
   // Skip intro/outro data from AniSkip (crowd-sourced OP/ED timings), keyed by
   // MAL id + episode number. Best-effort: a miss just means no skip buttons.
-  // The cache is read at render (static per key); state is only a re-render
-  // trigger once a fetch lands.
   const autoSkipOn = useSkipPref();
   const malId = showInfo?.malId || null;
   const epNum = Math.round(Number(ep)) || 1;
   const skipKey = malId ? `${malId}|${epNum}` : null;
-  const [, bumpSkipTick] = useState(0);
-  useEffect(() => {
-    if (!skipKey || skipCache.has(skipKey)) return;
-    let cancelled = false;
-    const [mid, epn] = skipKey.split("|");
-    fetch(`https://api.aniskip.com/v2/skip-times/${mid}/${epn}?types=op&types=ed&episodeLength=1440`)
-      .then((r) => (r.ok ? (r.json() as Promise<{ found: boolean; results: AniskipResult[] } | null>) : null))
-      .then((j) => {
-        if (cancelled) return;
-        let val: { intro: SkipInterval | null; outro: SkipInterval | null } = { intro: null, outro: null };
-        if (j?.found && Array.isArray(j.results)) {
-          const op = j.results.find((r) => r.skipType === "op");
-          const ed = j.results.find((r) => r.skipType === "ed");
-          val = {
-            intro: op ? { start: op.interval.startTime, end: op.interval.endTime } : null,
-            outro: ed ? { start: ed.interval.startTime, end: ed.interval.endTime } : null,
-          };
-        }
-        skipCache.set(skipKey, val);
-        bumpSkipTick((t) => t + 1);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        skipCache.set(skipKey, { intro: null, outro: null });
-        bumpSkipTick((t) => t + 1);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [skipKey]);
-  const skip = skipKey ? (skipCache.get(skipKey) ?? null) : null;
+  const skip = useSkipIntervals(skipKey);
 
   const [stream, setStream] = useState<{
     key: string;
@@ -295,9 +182,7 @@ function WatchContent() {
             data.error.includes("not found") ||
             data.error.includes("Could not resolve") ||
             data.error.includes("Invalid ID");
-          setEpisodesState((prev) =>
-            prev && prev.id === id ? { ...prev, epError: notFound ? data.error! : prev.epError } : prev,
-          );
+          if (notFound) setEpError(data.error!);
           setStream({ key: streamKey, sources: EMPTY_SOURCES, selection: 0, loadError: notFound ? "" : data.error });
           return;
         }
@@ -336,7 +221,7 @@ function WatchContent() {
     };
     // showInfo?.name intentionally excluded: title is a fallback only, and
     // letting it retrigger the effect caused a double fetch mid-playback.
-  }, [id, ep, mode, retryKey, streamKey]);
+  }, [id, ep, mode, retryKey, streamKey, setEpError]);
 
   // Resolve the chosen source into a playable URL.
   const streamUrl = useMemo(() => {
@@ -428,181 +313,6 @@ function WatchContent() {
     setFailedKey(null);
     if (index !== selectedSource && name) toast(`Playing from ${name}`);
   }
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadEpisodes(attempt = 0) {
-      // Episode names are a separate lookup. Cache them so they are visible
-      // immediately on the next visit, even if the upstream is down.
-      const refreshTitles = (showId: string, malId?: string, name?: string) => {
-        if (!malId) return;
-        fetch(`/api/titles?malId=${encodeURIComponent(malId)}&title=${encodeURIComponent(name ?? "")}`)
-          .then((r) => r.json())
-          .then((t: Record<string, string>) => {
-            if (cancelled) return;
-            setTitlesCache(showId, t);
-            setEpisodesState((prev) => (prev && prev.id === showId ? { ...prev, titles: t } : prev));
-          })
-          .catch(() => {});
-      };
-      const tp = titleRef.current
-        ? `&title=${encodeURIComponent(titleRef.current)}`
-        : (() => {
-            try {
-              const c = JSON.parse(localStorage.getItem(`rw:show:${id}`) || "null");
-              return c?.name ? `&title=${encodeURIComponent(c.name)}` : "";
-            } catch {
-              return "";
-            }
-          })();
-      try {
-        const r = await fetch(`/api/episodes?id=${encodeURIComponent(id)}${tp}`);
-        if (!r.ok) {
-          const status = r.status;
-          if (attempt < 2) {
-            setTimeout(() => loadEpisodes(attempt + 1), 800);
-            return;
-          }
-          // Try to recover a title from watchlist/history and retry once.
-          if (attempt === 2) {
-            let recoveredTitle = "";
-            try {
-              const wl = getWatchlist().find((w) => w.id === id);
-              if (wl?.title) recoveredTitle = wl.title;
-              else {
-                const last = getLastWatched(id);
-                if (last?.title) recoveredTitle = last.title;
-              }
-            } catch {
-              /* ignore */
-            }
-            if (recoveredTitle) {
-              try {
-                const r2 = await fetch(
-                  `/api/episodes?id=${encodeURIComponent(id)}&title=${encodeURIComponent(recoveredTitle)}`,
-                );
-                if (r2.ok) {
-                  const d2 = await r2.json();
-                  if (d2?.name) {
-                    // re-run the success path by treating d2 as d
-                    // (fall through to normal handling below by assigning)
-                    // We'll handle inline:
-                    const allSubEps = (d2.availableEpisodesDetail?.sub ?? [])
-                      .map(Number)
-                      .sort((a: number, b: number) => a - b);
-                    const allDubEps = (d2.availableEpisodesDetail?.dub ?? [])
-                      .map(Number)
-                      .sort((a: number, b: number) => a - b);
-                    const info: ShowInfo = {
-                      _id: d2._id ?? "",
-                      name: d2.name,
-                      englishName: d2.englishName,
-                      thumbnail: d2.thumbnail,
-                      malId: d2.malId,
-                      sub: allSubEps.length,
-                      dub: allDubEps.length,
-                      allSubEps,
-                      allDubEps,
-                    };
-                    if (!cancelled) {
-                      setEpisodesState({ id, titles: cachedEpTitles, showInfo: info, epError: "" });
-                      setShowCache(id, info);
-                      refreshTitles(id, info.malId, info.englishName || info.name);
-                    }
-                    return;
-                  }
-                }
-              } catch {
-                /* ignore */
-              }
-            }
-          }
-          // Permanent fallback: a previously loaded show stays playable even
-          // when AllAnime is down (mirror rotation, DMCA, etc.).
-          let cached: ShowInfo | null = null;
-          try {
-            cached = JSON.parse(localStorage.getItem(`rw:show:${id}`) || "null");
-          } catch {
-            /* ignore */
-          }
-          if (cached && !cancelled) {
-            setEpisodesState({ id, titles: cachedEpTitles, showInfo: cached, epError: "" });
-            refreshTitles(id, cached.malId, cached.englishName || cached.name);
-            return;
-          }
-          if (!cancelled)
-            setEpisodesState({
-              id,
-              titles: cachedEpTitles,
-              showInfo: null,
-              epError: status === 404 ? EP_NOT_FOUND : EP_UPSTREAM_DOWN,
-            });
-          return;
-        }
-        const d = await r.json();
-        if (cancelled) return;
-        if (d.error || !d._id) {
-          if (attempt < 2) {
-            setTimeout(() => loadEpisodes(attempt + 1), 800);
-            return;
-          }
-          let cached: ShowInfo | null = null;
-          try {
-            cached = JSON.parse(localStorage.getItem(`rw:show:${id}`) || "null");
-          } catch {
-            /* ignore */
-          }
-          if (cached && !cancelled) {
-            setEpisodesState({ id, titles: cachedEpTitles, showInfo: cached, epError: "" });
-            refreshTitles(id, cached.malId, cached.englishName || cached.name);
-            return;
-          }
-          if (!cancelled) setEpisodesState({ id, titles: cachedEpTitles, showInfo: null, epError: EP_UPSTREAM_DOWN });
-          return;
-        }
-        const allSubEps = (d.availableEpisodesDetail?.sub ?? []).map(Number).sort((a: number, b: number) => a - b);
-        const allDubEps = (d.availableEpisodesDetail?.dub ?? []).map(Number).sort((a: number, b: number) => a - b);
-        const info: ShowInfo = {
-          _id: d._id ?? "",
-          name: d.name,
-          englishName: d.englishName,
-          thumbnail: d.thumbnail,
-          malId: d.malId,
-          sub: allSubEps.length,
-          dub: allDubEps.length,
-          allSubEps,
-          allDubEps,
-        };
-        setEpisodesState({ id, titles: cachedEpTitles, showInfo: info, epError: "" });
-        setShowCache(id, info);
-        refreshTitles(id, d.malId, d.englishName || d.name);
-      } catch {
-        if (!cancelled && attempt < 2) setTimeout(() => loadEpisodes(attempt + 1), 800);
-        else if (!cancelled) {
-          let cached: ShowInfo | null = null;
-          try {
-            cached = JSON.parse(localStorage.getItem(`rw:show:${id}`) || "null");
-          } catch {
-            /* ignore */
-          }
-          if (cached) {
-            setEpisodesState({ id, titles: cachedEpTitles, showInfo: cached, epError: "" });
-            refreshTitles(id, cached.malId, cached.englishName || cached.name);
-          } else
-            setEpisodesState({
-              id,
-              titles: cachedEpTitles,
-              showInfo: null,
-              epError: "Failed to load anime info. Please try again later.",
-            });
-        }
-      }
-    }
-    loadEpisodes();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, epLoadKey, cachedEpTitles]);
 
   // History is written when playback ACTUALLY starts, not when metadata
   // lands: merely opening (or failing to load) an episode must not mark it
@@ -788,10 +498,7 @@ function WatchContent() {
               <span className="text-xs text-text-secondary max-w-xs">{epError}</span>
               <div className="flex items-center gap-2 mt-2">
                 <button
-                  onClick={() => {
-                    setEpisodesState(null);
-                    setEpLoadKey((k) => k + 1);
-                  }}
+                  onClick={() => reload()}
                   className="px-4 py-2 rounded-lg text-sm font-medium bg-accent hover:bg-accent-hover text-white transition-colors"
                 >
                   Retry
@@ -969,182 +676,22 @@ function WatchContent() {
       )}
 
       {/* Episode list */}
-      {showInfo &&
-        (() => {
-          const primaryEps = mode === "sub" ? showInfo.allSubEps : showInfo.allDubEps;
-          const fallbackEps = mode === "sub" ? showInfo.allDubEps : showInfo.allSubEps;
-          const allEps = primaryEps.length > 0 ? primaryEps : fallbackEps;
-          if (allEps.length === 0) return null;
-          // Filter first — paging, the jump box and the count all follow the
-          // filtered list so the toolbar can't point at a hidden episode.
-          const eps =
-            epUnwatched && watchedUpTo > 0 ? allEps.filter((n) => n > watchedUpTo || n === currentEp) : allEps;
-          const totalPages = Math.ceil(eps.length / EP_PAGE_SIZE);
-          // Clamp: the dub list can be shorter than the sub list, so a page index
-          // that was valid a render ago may now be out of range.
-          const page = Math.min(epPage, Math.max(0, totalPages - 1));
-          const start = page * EP_PAGE_SIZE;
-          const visible = eps.slice(start, start + EP_PAGE_SIZE);
-          const currentOnDifferentPage = !visible.includes(currentEp) && totalPages > 1;
-          const hasUnwatched = watchedUpTo > 0 && allEps.some((n) => n > watchedUpTo);
-
-          function submitJump(e: React.FormEvent) {
-            e.preventDefault();
-            const n = Number.parseInt(epJump, 10);
-            if (!Number.isFinite(n) || !allEps.includes(n)) return;
-            if (!eps.includes(n)) setEpUnwatched(false);
-            setEpPage(Math.floor(allEps.indexOf(n) / EP_PAGE_SIZE));
-            setEpJump("");
-            goTo(n, mode); // eslint-disable-line react-hooks/refs
-          }
-
-          return (
-            <section className="space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-text-muted uppercase tracking-wide">Episodes</h2>
-                <span className="text-xs text-text-muted tabular-nums">
-                  {eps.length === allEps.length ? `${allEps.length} eps` : `${eps.length} of ${allEps.length} eps`}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <form onSubmit={submitJump} className="flex items-center gap-1.5">
-                  <label htmlFor="ep-jump" className="text-2xs font-medium uppercase tracking-wide text-text-secondary">
-                    Jump to ep
-                  </label>
-                  <input
-                    id="ep-jump"
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={epJump}
-                    onChange={(e) => setEpJump(e.target.value)}
-                    placeholder={String(allEps[allEps.length - 1])}
-                    className="w-16 rounded-control border border-border bg-surface px-2 py-1.5 text-xs tabular-nums text-foreground placeholder:text-text-secondary focus:border-accent/50 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!epJump}
-                    className="rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
-                  >
-                    Go
-                  </button>
-                </form>
-                {hasUnwatched && (
-                  <button
-                    type="button"
-                    aria-pressed={epUnwatched}
-                    onClick={() => setEpUnwatched((v) => !v)}
-                    className={`rounded-chip border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                      epUnwatched
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-border bg-surface text-text-muted hover:text-foreground"
-                    }`}
-                  >
-                    Unwatched only
-                  </button>
-                )}
-              </div>
-              {totalPages > 1 && (
-                <div className="flex items-center gap-2 flex-wrap">
-                  {Array.from({ length: totalPages }, (_, i) => {
-                    const lo = i * EP_PAGE_SIZE + 1;
-                    const hi = Math.min((i + 1) * EP_PAGE_SIZE, eps.length);
-                    return (
-                      <button
-                        key={i}
-                        onClick={() => setEpPage(i)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 border ${
-                          i === page
-                            ? "bg-accent text-white border-accent shadow-md shadow-accent/20"
-                            : "bg-surface text-text-muted border-border hover:border-accent/40 hover:text-foreground"
-                        }`}
-                      >
-                        {lo}–{hi}
-                      </button>
-                    );
-                  })}
-                  {currentOnDifferentPage && (
-                    <button
-                      onClick={() => setEpPage(Math.floor(allEps.indexOf(currentEp) / EP_PAGE_SIZE))}
-                      className="px-3 py-1.5 rounded-full text-xs font-medium bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 transition-colors"
-                    >
-                      Jump to Ep {currentEp}
-                    </button>
-                  )}
-                </div>
-              )}
-              {eps.length === 0 && (
-                <p className="rounded-control border border-border bg-surface px-3 py-4 text-center text-xs text-text-secondary">
-                  You&apos;ve watched every available episode.
-                </p>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                {visible.map((epNum) => {
-                  const isActive = epNum === currentEp;
-                  const isWatched = watchedUpTo > 0 && epNum <= watchedUpTo && !isActive;
-                  const title = epTitles[String(epNum)];
-                  return (
-                    <button
-                      key={epNum}
-                      onClick={() => goTo(epNum, mode)}
-                      className={`group relative flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all duration-200 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
-                        isActive
-                          ? "bg-accent/15 border-accent shadow-lg shadow-accent/10"
-                          : isWatched
-                            ? "bg-surface/50 border-border/40 opacity-75 hover:opacity-100"
-                            : "bg-surface border-border hover:border-accent/40 hover:bg-surface-hover"
-                      }`}
-                    >
-                      <span
-                        className={`flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-sm font-bold tabular-nums ${
-                          isActive
-                            ? "bg-accent text-white"
-                            : isWatched
-                              ? "bg-emerald-500/15 text-emerald-500"
-                              : "bg-surface-hover text-foreground/80"
-                        }`}
-                      >
-                        {epNum}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[11px] font-semibold uppercase tracking-wider ${isActive ? "text-accent" : "text-text-muted"}`}
-                          >
-                            Episode {epNum}
-                          </span>
-                          {isWatched && (
-                            <svg
-                              className="w-3 h-3 text-emerald-500 flex-shrink-0"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                        {title && (
-                          <p
-                            className={`text-xs leading-snug line-clamp-1 mt-0.5 ${isActive ? "text-accent/80" : "text-text-muted"}`}
-                          >
-                            {title}
-                          </p>
-                        )}
-                      </div>
-                      {isActive && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-accent flex-shrink-0">
-                          Now
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })()}
+      {showInfo && (
+        <EpisodeGrid
+          showInfo={showInfo}
+          mode={mode}
+          epTitles={epTitles}
+          currentEp={currentEp}
+          watchedUpTo={watchedUpTo}
+          epPage={epPage}
+          setEpPage={setEpPage}
+          epJump={epJump}
+          setEpJump={setEpJump}
+          epUnwatched={epUnwatched}
+          setEpUnwatched={setEpUnwatched}
+          goTo={goTo}
+        />
+      )}
     </div>
   );
 }
