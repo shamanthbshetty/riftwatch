@@ -49,6 +49,11 @@ Beyond formatting, the conventions that matter:
   have a test covering the shape it parses.
 - Keep the dependency count small. The backend deliberately avoids a large
   crate tree; prefer a small, well-understood crate over a large one.
+- Keep modules focused. A file that grows past roughly 500 lines is usually
+  several responsibilities wearing one name — split it into a directory of
+  small modules (`store-anime.ts`, `player/useHlsSource.ts`,
+  `routes/anime_api/`) rather than letting it keep growing. Tests belong in
+  their own file too, so the production module shows only what it ships.
 
 ## Tests
 

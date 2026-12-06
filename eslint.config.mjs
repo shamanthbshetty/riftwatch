@@ -20,6 +20,16 @@ const eslintConfig = defineConfig([
     // Test coverage report — generated, not project code.
     "coverage/**",
   ]),
+  {
+    // The search overlay's "filter results" button needs a full page load.
+    // A static export has no RSC payload for a query-string route, so
+    // router.push hangs on the loading boundary instead of opening the
+    // filter page — the rule's suggested fix would break the button.
+    files: ["src/components/nav/search-overlay.tsx"],
+    rules: {
+      "@next/next/no-location-assign-relative-destination": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

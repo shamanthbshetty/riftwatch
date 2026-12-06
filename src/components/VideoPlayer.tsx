@@ -6,7 +6,7 @@ import { VolumeX } from "lucide-react";
 import { getResumePos, saveResumePos } from "@/lib/storage";
 import { useResumePref } from "@/lib/useWatchlists";
 
-import { pickAutoCaption } from "./player/captions";
+import { pickAutoCaption } from "./player/subtitles";
 import { fracFromEvent } from "./player/format";
 import { Icon } from "./player/icons";
 import PlayerControls from "./player/PlayerControls";

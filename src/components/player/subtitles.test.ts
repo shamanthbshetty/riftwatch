@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickAutoCaption, subtitleRank } from "./captions";
+import { pickAutoCaption, subtitleRank } from "./subtitles";
 
 describe("subtitleRank", () => {
   it("ranks a plain English track first", () => {

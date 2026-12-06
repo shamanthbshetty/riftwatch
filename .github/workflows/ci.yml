@@ -98,12 +98,21 @@ jobs:
         with:
           path: rust-backend
           token: ${{ secrets.GITHUB_TOKEN }}
+          # These three are "no fixed upgrade available" notices — the crate is
+          # unmaintained or has simply been renamed. They carry no exploit and
+          # no version fixes them, so they are listed here instead of
+          # blocking every push. Re-check them when the dependency changes.
+          ignore: RUSTSEC-2026-0543, RUSTSEC-2025-0057, RUSTSEC-2023-0037
 
       - name: Audit Tauri shell dependencies
         uses: rustsec/audit-check@v2
         with:
           path: src-tauri
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Same story as above: chrono is unmaintained, proc-macro-error is
+          # unmaintained, and glib 0.18 is pulled in by the Tauri/GTK stack
+          # and only fixed from 0.20 onwards.
+          ignore: RUSTSEC-2026-0543, RUSTSEC-2024-0370, RUSTSEC-2024-0429
 
       - name: Install npm dependencies
         run: npm ci

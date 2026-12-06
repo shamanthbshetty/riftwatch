@@ -289,22 +289,11 @@ export function useHlsSource({
         /* not attached */
       }
     };
-  }, [
-    src,
-    subtitlesKey,
-    audioTrack,
-    onEndedRef,
-    onErrorRef,
-    onFirstPlayRef,
-    reloadingRef,
-    setBuffering,
-    setMutedByAutoplay,
-    setPreview,
-    setScrub,
-    setShowError,
-    subtitlesRef,
-    videoRef,
-  ]);
+    // The pipeline only re-sets up when the source, the subtitle list or the
+    // requested audio rendition changes — every other input is a stable ref
+    // or state setter, so it is read through the closure on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, subtitlesKey, audioTrack]);
 
   const pickLevel = useCallback((idx: number) => {
     setLevelPicked(idx);

@@ -1,10 +1,25 @@
+// Integration smoke test for the player shell.
+//
+// It renders the orchestrator and asserts on the controls it wires up, so a
+// mistake in the component split (a prop dropped, a button moved) shows up
+// here rather than only at runtime.
+
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import VideoPlayer from "./VideoPlayer";
+import VideoPlayer from "../VideoPlayer";
 
 const MP4 = "https://example.com/video.mp4";
+
+// jsdom has no media stack, so HTMLMediaElement.play()/pause()/load() are
+// "not implemented" and the player's effects call them on mount. Stub them
+// locally so this file does not need a global test-setup change.
+beforeAll(() => {
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  HTMLMediaElement.prototype.pause = () => {};
+  HTMLMediaElement.prototype.load = () => {};
+});
 
 describe("VideoPlayer", () => {
   it("renders the transport controls", () => {
