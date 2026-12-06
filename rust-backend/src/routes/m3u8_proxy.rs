@@ -258,10 +258,7 @@ fn origin_of(url: &str) -> Option<String> {
 }
 
 async fn is_safe_url(url: &str) -> bool {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return false;
-    }
-    true
+    url.starts_with("http://") || url.starts_with("https://")
 }
 
 fn rewrite_urls(m3u8: &str, base_url: &str, referer: &str, origin: &str) -> String {
