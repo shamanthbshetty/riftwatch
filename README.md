@@ -6,10 +6,13 @@ Website: [shamanthbshetty.github.io/riftwatch](https://shamanthbshetty.github.io
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `RiftWatch_*_x64-setup.exe` (NSIS) or `.msi` |
-| macOS Intel | `RiftWatch_*_x64.dmg` |
-| macOS Apple Silicon | `RiftWatch_*_aarch64.dmg` |
-| Linux x64 | `.AppImage` or `.deb` |
+| Windows x64 | `RiftWatch_<version>_x64-setup.exe` (NSIS) |
+| macOS Intel | `RiftWatch_<version>_x64.dmg` |
+| macOS Apple Silicon | `RiftWatch_<version>_aarch64.dmg` |
+| Linux x64 | `RiftWatch_<version>_amd64.AppImage` |
+
+Each installer ships with a `.sig` signature next to it, plus a `latest.json`
+update feed. No `.msi`, `.deb` or `.rpm` packages are published.
 
 macOS builds are unsigned unless Apple signing secrets are configured in the release environment. If Gatekeeper blocks the app, open it once with right-click → Open, or run `xattr -d com.apple.quarantine /Applications/RiftWatch.app`.
 
@@ -73,6 +76,33 @@ On Windows with winget:
 ```powershell
 winget install OpenJS.NodeJS.LTS
 ```
+
+## Development
+
+```bash
+npm ci                # install frontend dependencies
+npm run dev           # run the desktop app (builds the Rust sidecar first)
+```
+
+The repository is a Next.js static export plus a Rust/Axum sidecar. Everyday
+commands:
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | ESLint + `tsc --noEmit` |
+| `npm test` | Frontend unit tests (Vitest) |
+| `npm run test:rust` | Backend unit tests (`cargo test`) |
+| `npm run format` / `npm run format:check` | Prettier over `src/` |
+| `npm run fmt:rust` / `npm run fmt:rust:check` | rustfmt over `rust-backend/` |
+| `npm run build:tauri` | Next.js static export |
+| `npm run tauri:build` | Full desktop installer |
+
+Rust lives in `rust-backend/`, the Tauri shell in `src-tauri/`, and the frontend
+in `src/`. CI (`.github/workflows/ci.yml`) runs the lint, typecheck, format
+checks, both test suites and a dependency audit on every push and pull request.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the release process and the release
+asset rules, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## How it works
 

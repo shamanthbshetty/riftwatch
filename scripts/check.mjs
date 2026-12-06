@@ -4,6 +4,9 @@ import { C, wirePrefixed } from "./lib.mjs";
 const jobs = [
   { tag: "lint", color: C.rust, cmd: "npx eslint" },
   { tag: "typecheck", color: C.next, cmd: "npx tsc --noEmit" },
+  // Formatting is machine-checked, so it belongs next to the other checks
+  // rather than in a separate command people forget to run.
+  { tag: "format", color: C.dim, cmd: "npx prettier --check \"src/**/*.{ts,tsx}\"" },
 ];
 
 const codes = new Map();

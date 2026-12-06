@@ -1,0 +1,92 @@
+version: 2
+
+# The scraping stack and the Tauri shell are sensitive to dependency changes,
+# so updates are grouped per ecosystem and never auto-merged — a green CI run
+# is not proof that playback still works.
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    open-pull-requests-limit: 5
+    groups:
+      # Keep the app's direct dependencies in one reviewable PR.
+      frontend-dependencies:
+        patterns:
+          - "@tauri-apps/*"
+          - "hls.js"
+          - "lucide-react"
+          - "next"
+          - "react"
+          - "react-dom"
+      # Test tooling can move together.
+      test-tooling:
+        patterns:
+          - "@testing-library/*"
+          - "@vitest/*"
+          - "jsdom"
+          - "happy-dom"
+          - "vitest"
+          - "prettier"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - dependencies
+      - frontend
+
+  - package-ecosystem: cargo
+    directory: "/rust-backend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:30"
+    open-pull-requests-limit: 5
+    groups:
+      # reqwest/axum/tokio together — they move in lockstep and a partial
+      # bump is the most likely way to break the HTTP stack.
+      http-stack:
+        patterns:
+          - "axum"
+          - "tower"
+          - "tower-http"
+          - "reqwest"
+          - "tokio"
+          - "tokio-util"
+      # The Tauri shell has its own Cargo.toml and is picked up separately.
+      tauri-stack:
+        patterns:
+          - "tauri"
+          - "tauri-*"
+    commit-message:
+      prefix: "deps"
+    labels:
+      - dependencies
+      - backend
+
+  - package-ecosystem: cargo
+    directory: "/src-tauri"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:45"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    labels:
+      - dependencies
+      - tauri
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - dependencies
+      - ci
