@@ -224,6 +224,16 @@ fn open_log_writer() -> Result<LogWriterFactory, String> {
     Ok(LogWriterFactory::enabled(file))
 }
 
+/// The path the backend writes its log file to.
+///
+/// The app shows this to users so they can attach the log to a bug report
+/// without having to guess where a desktop app keeps its files.
+pub fn log_file_path() -> Option<String> {
+    current_log_dir()
+        .ok()
+        .map(|dir| dir.join(LOG_FILE_NAME).to_string_lossy().into_owned())
+}
+
 /// Initialize stdout and rotating JSON-lines file logging.
 pub fn init() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());

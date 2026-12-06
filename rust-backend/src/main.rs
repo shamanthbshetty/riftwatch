@@ -71,6 +71,10 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(health))
+        // Where the backend writes its log, so the app can show users the path
+        // when they report a problem. Only the path is exposed, never the
+        // contents.
+        .route("/api/logs/path", get(log_path))
         // Phase 1: proxy routes
         .route("/api/movies/m3u8-proxy", get(routes::m3u8_proxy::handler))
         .route("/api/movies/mp4-proxy", get(routes::mp4_proxy::handler))
@@ -148,4 +152,8 @@ async fn main() {
 
 async fn health(State(_state): State<AppState>) -> impl IntoResponse {
     Json(json!({ "ok": true }))
+}
+
+async fn log_path() -> impl IntoResponse {
+    Json(json!({ "path": logging::log_file_path() }))
 }

@@ -29,6 +29,31 @@ export default function SettingsPage() {
     date: string;
   } | null>(null);
   const updateStatus = useSyncExternalStore(subscribeUpdate, getUpdateSnapshot, getUpdateSnapshot);
+  // The backend owns the log file, so it is the only place that knows where it
+  // ended up on this machine.
+  const [logPath, setLogPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/logs/path")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { path?: string | null } | null) => {
+        if (cancelled) return;
+        setLogPath(data?.path ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function copyLogPath() {
+    if (!logPath) return;
+    navigator.clipboard
+      ?.writeText(logPath)
+      .then(() => toast("Log path copied", "success"))
+      .catch(() => toast("Couldn't copy the log path"));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -355,6 +380,32 @@ export default function SettingsPage() {
               </button>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Diagnostics */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Diagnostics</h2>
+        <div className="bg-surface rounded-xl p-4 space-y-3 border border-border/50">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">Backend log</p>
+              <p className="text-xs text-text-secondary">
+                Attach this file when you report a problem — it shows what each provider actually returned.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copyLogPath()}
+              disabled={!logPath}
+              className="shrink-0 rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
+            >
+              Copy path
+            </button>
+          </div>
+          <p className="rounded-control border border-border bg-background px-3 py-2 font-mono text-[11px] leading-snug text-text-secondary break-all">
+            {logPath ?? "The log file is not available in this build."}
+          </p>
         </div>
       </section>
 
