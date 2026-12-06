@@ -11,6 +11,9 @@ updates:
       day: monday
       time: "07:00"
     open-pull-requests-limit: 5
+    # Rebase instead of merge: `main` requires a linear history, and a merge
+    # commit inside the PR branch would block the merge.
+    rebase-strategy: "rebase"
     groups:
       # Keep the app's direct dependencies in one reviewable PR.
       frontend-dependencies:
@@ -43,13 +46,13 @@ updates:
       day: monday
       time: "07:30"
     open-pull-requests-limit: 5
+    rebase-strategy: "rebase"
     groups:
       # reqwest/axum/tokio together — they move in lockstep and a partial
       # bump is the most likely way to break the HTTP stack.
       http-stack:
         patterns:
           - "axum"
-          - "tower"
           - "tower-http"
           - "reqwest"
           - "tokio"
@@ -72,6 +75,7 @@ updates:
       day: monday
       time: "07:45"
     open-pull-requests-limit: 5
+    rebase-strategy: "rebase"
     commit-message:
       prefix: "deps"
     labels:
@@ -85,6 +89,7 @@ updates:
       day: monday
       time: "08:00"
     open-pull-requests-limit: 5
+    rebase-strategy: "rebase"
     commit-message:
       prefix: "ci"
     labels:
