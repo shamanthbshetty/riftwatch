@@ -31,8 +31,13 @@ function currentDay(): string {
   return DAYS[dow === 0 ? 6 : dow - 1];
 }
 const DAY_LABELS: Record<string, string> = {
-  monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu",
-  friday: "Fri", saturday: "Sat", sunday: "Sun",
+  monday: "Mon",
+  tuesday: "Tue",
+  wednesday: "Wed",
+  thursday: "Thu",
+  friday: "Fri",
+  saturday: "Sat",
+  sunday: "Sun",
 };
 
 function formatTimeLocal(time: string): string {
@@ -98,7 +103,9 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
           if (!data || data.error) {
             if (retries < MAX_RETRIES) {
               retries += 1;
-              setTimeout(() => { if (!cancelled) attempt(); }, 3000);
+              setTimeout(() => {
+                if (!cancelled) attempt();
+              }, 3000);
               return;
             }
             setError(true);
@@ -112,7 +119,9 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
           if (cancelled) return;
           if (retries < MAX_RETRIES) {
             retries += 1;
-            setTimeout(() => { if (!cancelled) attempt(); }, 3000);
+            setTimeout(() => {
+              if (!cancelled) attempt();
+            }, 3000);
             return;
           }
           setError(true);
@@ -165,7 +174,7 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
   // Deriving this keeps a manual pick sticky without an effect that has to
   // correct the stored value after the schedule arrives.
   const hasEntries = (d: string) => (schedule[d]?.entries?.length ?? 0) > 0;
-  const activeDay = pickedDay ?? (hasEntries(today) ? today : DAYS.find(hasEntries) ?? today);
+  const activeDay = pickedDay ?? (hasEntries(today) ? today : (DAYS.find(hasEntries) ?? today));
 
   const day = schedule[activeDay];
   const entries = day?.entries ?? [];
@@ -186,9 +195,7 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
             }`}
           >
             {DAY_LABELS[d]}
-            {d === activeDay && entries.length > 0 && (
-              <span className="ml-1.5 opacity-60">{entries.length}</span>
-            )}
+            {d === activeDay && entries.length > 0 && <span className="ml-1.5 opacity-60">{entries.length}</span>}
           </button>
         ))}
       </div>
@@ -228,7 +235,9 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
                   {a.thumbnail && <Image src={a.thumbnail} alt="" fill className="object-cover" unoptimized />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-foreground transition-colors group-hover:text-accent">{a.title}</p>
+                  <p className="truncate text-xs font-semibold text-foreground transition-colors group-hover:text-accent">
+                    {a.title}
+                  </p>
                   <div className="mt-1 flex items-center gap-2 text-2xs">
                     <span className="font-medium text-accent">{formatTimeLocal(a.time)}</span>
                     {a.score && (
@@ -257,9 +266,7 @@ export default function ScheduleSection({ compact }: { compact?: boolean }) {
             </div>
           )}
           {moreError && (
-            <p className="mt-2 text-center text-2xs text-text-secondary">
-              Unable to load more entries. Try again.
-            </p>
+            <p className="mt-2 text-center text-2xs text-text-secondary">Unable to load more entries. Try again.</p>
           )}
         </>
       )}

@@ -21,7 +21,11 @@ interface RecResponse {
 }
 
 function normalizeTitle(t?: string): string {
-  return (t || "").normalize("NFKC").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return (t || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .trim();
 }
 
 export default function BecauseYouWatched() {
@@ -36,14 +40,14 @@ export default function BecauseYouWatched() {
       new Set<number>(
         [...history, ...watchlist]
           .map((i) => (typeof i.id === "string" && /^\\d+$/.test(i.id) ? Number(i.id) : NaN))
-          .filter((n) => Number.isFinite(n))
+          .filter((n) => Number.isFinite(n)),
       ),
-    [history, watchlist]
+    [history, watchlist],
   );
 
   const watchedTitles = useMemo(
     () => new Set<string>([...history, ...watchlist].map((i) => normalizeTitle(i.title)).filter(Boolean)),
-    [history, watchlist]
+    [history, watchlist],
   );
 
   useEffect(() => {
@@ -59,24 +63,22 @@ export default function BecauseYouWatched() {
             const key = malId || id;
             return key ? [key, h] : null;
           })
-          .filter((x): x is [string, (typeof history)[number]] => x !== null)
-      ).values()
+          .filter((x): x is [string, (typeof history)[number]] => x !== null),
+      ).values(),
     ).slice(0, 3);
 
     Promise.all(
       seeds.map((s) => {
         const malId = (s.malId || "").trim();
         const id = typeof s.id === "string" && /^\\d+$/.test(s.id) ? s.id : "";
-        const qs = malId
-          ? `malId=${encodeURIComponent(malId)}`
-          : `id=${encodeURIComponent(id)}`;
+        const qs = malId ? `malId=${encodeURIComponent(malId)}` : `id=${encodeURIComponent(id)}`;
         return cachedFetch<RecResponse>(`/api/anime/recommendations?${qs}`)
           .then((d) => ({
             results: Array.isArray(d?.results) ? d.results : [],
             seedGenres: Array.isArray(d?.seedGenres) ? d.seedGenres : [],
           }))
           .catch(() => ({ results: [] as Rec[], seedGenres: [] as string[] }));
-      })
+      }),
     ).then((all) => {
       if (cancelled) return;
 
@@ -126,13 +128,7 @@ export default function BecauseYouWatched() {
       <SectionHeader title="You might like" />
       <Rail itemCount={recs.length}>
         {recs.map((r) => (
-          <MediaCard
-            key={r.id}
-            href={`/anime/${r.id}`}
-            title={r.title}
-            image={r.thumbnail}
-            className="rail-card"
-          />
+          <MediaCard key={r.id} href={`/anime/${r.id}`} title={r.title} image={r.thumbnail} className="rail-card" />
         ))}
       </Rail>
     </section>

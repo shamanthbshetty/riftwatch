@@ -39,14 +39,24 @@ export default function TrendingCarousel() {
       removeFromWatchlist(entry.id);
       toast("Removed from watchlist");
     } else {
-      addToWatchlist({ id: s._id, title: s.name, englishName: s.englishName, thumbnail: s.thumbnail, malId: s.malId ?? "", lastEp: 0, mode: "sub" });
+      addToWatchlist({
+        id: s._id,
+        title: s.name,
+        englishName: s.englishName,
+        thumbnail: s.thumbnail,
+        malId: s.malId ?? "",
+        lastEp: 0,
+        mode: "sub",
+      });
       toast("Added to watchlist", "success");
     }
   }
 
   useEffect(() => {
     cachedFetch<TrendingItem[]>("/api/trending")
-      .then((data) => { if (Array.isArray(data)) setShows(data); })
+      .then((data) => {
+        if (Array.isArray(data)) setShows(data);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

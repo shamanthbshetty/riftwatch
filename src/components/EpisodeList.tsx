@@ -50,7 +50,12 @@ export default function EpisodeList({ episodes, mode, titles, currentEp, watched
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-2 text-text-muted">
         <svg className="w-10 h-10 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.5}
+            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+          />
         </svg>
         <p className="text-sm">No {mode} episodes available.</p>
       </div>
@@ -70,7 +75,10 @@ export default function EpisodeList({ episodes, mode, titles, currentEp, watched
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <form onSubmit={jumpToEp} className="flex items-center gap-1.5">
-          <label htmlFor={`ep-jump-${mode}`} className="text-2xs font-medium uppercase tracking-wide text-text-secondary">
+          <label
+            htmlFor={`ep-jump-${mode}`}
+            className="text-2xs font-medium uppercase tracking-wide text-text-secondary"
+          >
             Jump to ep
           </label>
           <input
@@ -143,7 +151,9 @@ export default function EpisodeList({ episodes, mode, titles, currentEp, watched
         </p>
       )}
 
-      <div className={`grid gap-2.5 ${showInline ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4" : "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8"}`}>
+      <div
+        className={`grid gap-2.5 ${showInline ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4" : "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8"}`}
+      >
         {visible.map((ep) => {
           const title = titles?.[String(ep)];
           const isActive = currentEp === ep;
@@ -162,17 +172,22 @@ export default function EpisodeList({ episodes, mode, titles, currentEp, watched
               }`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <span className={`text-base font-bold tabular-nums leading-none ${isActive ? "text-accent" : "text-foreground/90"}`}>
+                <span
+                  className={`text-base font-bold tabular-nums leading-none ${isActive ? "text-accent" : "text-foreground/90"}`}
+                >
                   {ep}
                 </span>
                 {isWatched && (
-                  <svg className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                   </svg>
                 )}
-                {isActive && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-accent">Now</span>
-                )}
+                {isActive && <span className="text-[9px] font-bold uppercase tracking-wider text-accent">Now</span>}
               </div>
               {title && (
                 <span

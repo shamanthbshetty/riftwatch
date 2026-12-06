@@ -1,25 +1,25 @@
 use axum::{
-    Router,
-    routing::get,
-    response::{IntoResponse, Json},
     extract::State,
+    response::{IntoResponse, Json},
+    routing::get,
+    Router,
 };
 use serde_json::json;
 use std::net::SocketAddr;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-mod routes;
-mod config;
-mod safe_url;
-mod tmdb;
-mod anilist;
 mod allanime_client;
-mod title_score;
+mod anilist;
+mod config;
+mod media_probe;
 mod movie_providers;
+mod routes;
+mod safe_url;
 mod scrapers;
 mod subtitles;
-mod media_probe;
+mod title_score;
+mod tmdb;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -40,7 +40,9 @@ async fn main() {
     config::load_env();
     anilist::memo_load();
     tracing_subscriber::registry()
-        .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
         .with(tracing_subscriber::fmt::layer())
         .init();
 
@@ -66,25 +68,38 @@ async fn main() {
         .build()
         .expect("http stream client");
 
-    let state = AppState { http: client, http_safe: client_safe, http_stream: client_stream };
+    let state = AppState {
+        http: client,
+        http_safe: client_safe,
+        http_stream: client_stream,
+    };
 
     let app = Router::new()
         .route("/health", get(health))
         // Phase 1: proxy routes
         .route("/api/movies/m3u8-proxy", get(routes::m3u8_proxy::handler))
         .route("/api/movies/mp4-proxy", get(routes::mp4_proxy::handler))
-        .route("/api/movies/subtitle-proxy", get(routes::subtitle_proxy::handler))
+        .route(
+            "/api/movies/subtitle-proxy",
+            get(routes::subtitle_proxy::handler),
+        )
         .route("/api/proxy", get(routes::generic_proxy::handler))
         .route("/api/episodes", get(routes::episodes::handler))
         // Movie/TV JSON API (was Next.js route handlers)
         .route("/api/movies/details", get(routes::movies_api::details))
         .route("/api/movies/episodes", get(routes::movies_api::episodes))
         .route("/api/movies/popular", get(routes::movies_api::popular))
-        .route("/api/movies/recommendations", get(routes::movies_api::recommendations))
+        .route(
+            "/api/movies/recommendations",
+            get(routes::movies_api::recommendations),
+        )
         .route("/api/movies/search", get(routes::movies_api::search))
         .route("/api/movies/top-rated", get(routes::movies_api::top_rated))
         .route("/api/movies/trending", get(routes::movies_api::trending))
-        .route("/api/movies/tv-episodes", get(routes::movies_api::tv_episodes))
+        .route(
+            "/api/movies/tv-episodes",
+            get(routes::movies_api::tv_episodes),
+        )
         .route("/api/movies/videos", get(routes::movies_api::videos))
         .route("/api/movies/trailer", get(routes::movies_api::trailer))
         .route("/api/movies/stream", get(routes::movies_api::stream))
@@ -94,7 +109,10 @@ async fn main() {
         .route("/api/anime/ep-date", get(routes::anime_api::ep_date))
         .route("/api/relations", get(routes::anime_api::relations))
         .route("/api/anime/trailer", get(routes::anime_api::trailer))
-        .route("/api/anime/recommendations", get(routes::anime_api::recommendations))
+        .route(
+            "/api/anime/recommendations",
+            get(routes::anime_api::recommendations),
+        )
         .route("/api/titles", get(routes::anime_api::titles))
         .route("/api/schedule", get(routes::anime_api::schedule))
         .route("/api/browse", get(routes::anime_api::browse))
@@ -113,7 +131,10 @@ async fn main() {
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 
-    let port: u16 = std::env::var("PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(3001);
+    let port: u16 = std::env::var("PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3001);
     // Desktop sidecars bind loopback only (RIFTWATCH_BIND=127.0.0.1); the dev
     // server keeps 0.0.0.0 so LAN access still works.
     let bind: std::net::IpAddr = std::env::var("RIFTWATCH_BIND")

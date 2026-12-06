@@ -11,7 +11,8 @@ use crate::config::{env_str, normalize_base};
 
 use futures::StreamExt;
 
-const AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0";
+const AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0";
 const ANILIST_URL: &str = "https://graphql.anilist.co";
 
 const SEARCH_TTL: Duration = Duration::from_secs(30 * 60);
@@ -87,7 +88,11 @@ fn get_api_bases() -> Vec<String> {
         .trim_start_matches("https://")
         .trim_start_matches("http://")
         .trim_end_matches('/');
-    let backend = if backend.is_empty() { "mkissa.net" } else { backend };
+    let backend = if backend.is_empty() {
+        "mkissa.net"
+    } else {
+        backend
+    };
     let mut bases = vec![format!("https://api.{}", backend)];
     // ALLANIME_FALLBACK_MIRRORS="allanime.day|api.allanime.day, ..." — each
     // entry is "page|backend" (backend half becomes the api host) or a full
@@ -109,7 +114,10 @@ fn get_api_bases() -> Vec<String> {
         } else {
             format!(
                 "https://api.{}",
-                normalize_base(half.trim_start_matches("https://").trim_start_matches("http://"))
+                normalize_base(
+                    half.trim_start_matches("https://")
+                        .trim_start_matches("http://")
+                )
             )
         };
         if !bases.contains(&base) {
@@ -280,7 +288,9 @@ async fn resolve_english_title(name: &str) -> Option<String> {
 
 fn parse_count(v: &Value) -> i64 {
     match v {
-        Value::Number(n) => n.as_i64().unwrap_or_else(|| n.as_f64().map(|f| f as i64).unwrap_or(0)),
+        Value::Number(n) => n
+            .as_i64()
+            .unwrap_or_else(|| n.as_f64().map(|f| f as i64).unwrap_or(0)),
         Value::String(s) => {
             let t = s.trim_start();
             let (neg, rest) = match t.strip_prefix('-') {
@@ -337,18 +347,23 @@ pub async fn search_anime(query: &str) -> Result<Vec<Value>, String> {
         if needs.len() >= TITLE_LOOKUP_LIMIT {
             break;
         }
-        if s.get("englishName").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+        if s.get("englishName")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .is_empty()
+        {
             needs.push(i);
         }
     }
     let edges_ref: &Vec<Value> = &edges;
-    let resolved: Vec<Option<String>> = futures::stream::iter(needs.iter().copied())
-        .map(|i| async move {
-            resolve_english_title(edges_ref[i]["name"].as_str().unwrap_or("")).await
-        })
-        .buffered(TITLE_LOOKUP_CONCURRENCY)
-        .collect()
-        .await;
+    let resolved: Vec<Option<String>> =
+        futures::stream::iter(needs.iter().copied())
+            .map(|i| async move {
+                resolve_english_title(edges_ref[i]["name"].as_str().unwrap_or("")).await
+            })
+            .buffered(TITLE_LOOKUP_CONCURRENCY)
+            .collect()
+            .await;
     let mut resolved_map: HashMap<usize, Option<String>> = HashMap::new();
     for (j, i) in needs.iter().enumerate() {
         resolved_map.insert(*i, resolved[j].clone());
@@ -374,7 +389,10 @@ pub async fn search_anime(query: &str) -> Result<Vec<Value>, String> {
             row.insert("englishName".into(), json!(en));
         }
         row.insert("malId".into(), json!(""));
-        row.insert("thumbnail".into(), json!(s["thumbnail"].as_str().unwrap_or("")));
+        row.insert(
+            "thumbnail".into(),
+            json!(s["thumbnail"].as_str().unwrap_or("")),
+        );
         row.insert(
             "availableEpisodes".into(),
             json!({

@@ -15,10 +15,25 @@ interface SpotlightMovie extends MovieResult {
 }
 
 const GENRE_MAP: Record<number, string> = {
-  28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime",
-  99: "Documentary", 18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History",
-  27: "Horror", 10402: "Music", 9648: "Mystery", 10749: "Romance", 878: "Sci-Fi",
-  10770: "TV Movie", 53: "Thriller", 10752: "War", 37: "Western",
+  28: "Action",
+  12: "Adventure",
+  16: "Animation",
+  35: "Comedy",
+  80: "Crime",
+  99: "Documentary",
+  18: "Drama",
+  10751: "Family",
+  14: "Fantasy",
+  36: "History",
+  27: "Horror",
+  10402: "Music",
+  9648: "Mystery",
+  10749: "Romance",
+  878: "Sci-Fi",
+  10770: "TV Movie",
+  53: "Thriller",
+  10752: "War",
+  37: "Western",
 };
 
 export default function MovieSpotlightCarousel() {
@@ -47,14 +62,17 @@ export default function MovieSpotlightCarousel() {
   // the 200 ms window must not setState on an unmounted component.
   const changeSlideRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(changeSlideRef.current), []);
-  const changeSlide = useCallback((fn: (i: number, len: number) => number) => {
-    clearTimeout(changeSlideRef.current);
-    setTransitioning(true);
-    changeSlideRef.current = setTimeout(() => {
-      setActive((i) => fn(i, movies.length));
-      setTransitioning(false);
-    }, 200);
-  }, [movies.length]);
+  const changeSlide = useCallback(
+    (fn: (i: number, len: number) => number) => {
+      clearTimeout(changeSlideRef.current);
+      setTransitioning(true);
+      changeSlideRef.current = setTimeout(() => {
+        setActive((i) => fn(i, movies.length));
+        setTransitioning(false);
+      }, 200);
+    },
+    [movies.length],
+  );
 
   const prev = useCallback(() => {
     if (movies.length === 0) return;
@@ -75,8 +93,14 @@ export default function MovieSpotlightCarousel() {
   useEffect(() => {
     if (!hovered) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
-      if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        prev();
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        next();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -86,15 +110,18 @@ export default function MovieSpotlightCarousel() {
     dragRef.current = { startX: e.clientX, dragging: true };
   }, []);
 
-  const onMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!dragRef.current.dragging) return;
-    const dx = e.clientX - dragRef.current.startX;
-    if (Math.abs(dx) > 80) {
-      if (dx < 0) next();
-      else prev();
-      dragRef.current.startX = e.clientX;
-    }
-  }, [next, prev]);
+  const onMouseMove = useCallback(
+    (e: React.MouseEvent) => {
+      if (!dragRef.current.dragging) return;
+      const dx = e.clientX - dragRef.current.startX;
+      if (Math.abs(dx) > 80) {
+        if (dx < 0) next();
+        else prev();
+        dragRef.current.startX = e.clientX;
+      }
+    },
+    [next, prev],
+  );
 
   const onMouseUp = useCallback(() => {
     dragRef.current.dragging = false;
@@ -133,7 +160,10 @@ export default function MovieSpotlightCarousel() {
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={onMouseUp}
-      onMouseLeave={() => { onMouseUp(); setHovered(false); }}
+      onMouseLeave={() => {
+        onMouseUp();
+        setHovered(false);
+      }}
       onMouseEnter={() => setHovered(true)}
     >
       {/* Background crossfade */}
@@ -145,7 +175,16 @@ export default function MovieSpotlightCarousel() {
             className="absolute inset-0 transition-opacity duration-700 ease-in-out"
             style={{ opacity: m.id === item.id ? 1 : 0 }}
           >
-            {bg && <Image src={bg} alt="" fill sizes="100vw" priority={m.id === movies[0]?.id} className="scale-105 object-cover brightness-[0.42]" />}
+            {bg && (
+              <Image
+                src={bg}
+                alt=""
+                fill
+                sizes="100vw"
+                priority={m.id === movies[0]?.id}
+                className="scale-105 object-cover brightness-[0.42]"
+              />
+            )}
           </div>
         );
       })}
@@ -155,19 +194,29 @@ export default function MovieSpotlightCarousel() {
       {/* Left arrow */}
       <button
         aria-label="Previous spotlight"
-        onClick={(e) => { e.stopPropagation(); prev(); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          prev();
+        }}
         className="absolute left-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white/70 opacity-0 transition-[opacity,background-color,color] hover:bg-black/70 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 md:opacity-100"
       >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+        </svg>
       </button>
 
       {/* Right arrow */}
       <button
         aria-label="Next spotlight"
-        onClick={(e) => { e.stopPropagation(); next(); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          next();
+        }}
         className="absolute right-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white/70 opacity-0 transition-[opacity,background-color,color] hover:bg-black/70 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 md:opacity-100"
       >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
       </button>
 
       {/* Content */}
@@ -180,18 +229,16 @@ export default function MovieSpotlightCarousel() {
           {/* Poster */}
           {poster && (
             <div className="group/poster relative hidden aspect-[3/4] w-36 shrink-0 overflow-hidden rounded-surface shadow-2xl shadow-black/60 md:block">
-              <Image
-                src={poster}
-                alt={title}
-                fill
-                sizes="144px"
-                unoptimized
-                className="object-cover"
-              />
+              <Image src={poster} alt={title} fill sizes="144px" unoptimized className="object-cover" />
               {item.genreNames.length > 0 && (
                 <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 p-2.5 opacity-0 transition-opacity duration-300 group-hover/poster:opacity-100">
                   {item.genreNames.slice(0, 4).map((g) => (
-                    <span key={g} className="rounded-chip bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white/85 backdrop-blur-sm">{g}</span>
+                    <span
+                      key={g}
+                      className="rounded-chip bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white/85 backdrop-blur-sm"
+                    >
+                      {g}
+                    </span>
                   ))}
                 </div>
               )}
@@ -200,27 +247,27 @@ export default function MovieSpotlightCarousel() {
 
           {/* Text info */}
           <div className="max-w-xl flex-1">
-            <span className="mb-2 block text-2xs font-semibold uppercase tracking-[0.18em] text-accent">
-              Featured
-            </span>
+            <span className="mb-2 block text-2xs font-semibold uppercase tracking-[0.18em] text-accent">Featured</span>
             <h2 className="mb-3 line-clamp-2 text-3xl font-semibold leading-[1.1] tracking-tight md:text-4xl">
               {title}
             </h2>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
               {year && <span>{year}</span>}
-              {item.genreNames.length > 0 && <span className="truncate">{item.genreNames.slice(0, 3).join(" · ")}</span>}
+              {item.genreNames.length > 0 && (
+                <span className="truncate">{item.genreNames.slice(0, 3).join(" · ")}</span>
+              )}
             </div>
             {item.overview && (
-              <p className="mb-4 line-clamp-3 max-w-lg text-sm leading-relaxed text-text-muted">
-                {item.overview}
-              </p>
+              <p className="mb-4 line-clamp-3 max-w-lg text-sm leading-relaxed text-text-muted">{item.overview}</p>
             )}
             <div className="flex items-center gap-2.5">
               <Link
                 href={`/movies/${item.id}/watch?type=movie`}
                 className="inline-flex items-center gap-2 rounded-control bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover btn-tap"
               >
-                <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden><path d="M8 5v14l11-7z" /></svg>
+                <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden>
+                  <path d="M8 5v14l11-7z" />
+                </svg>
                 Watch now
               </Link>
               <Link
@@ -240,7 +287,10 @@ export default function MovieSpotlightCarousel() {
           <button
             key={m.id}
             aria-label={`Go to slide ${i + 1}`}
-            onClick={(e) => { e.stopPropagation(); changeSlide(() => i); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              changeSlide(() => i);
+            }}
             className={`h-1 rounded-full transition-[width,background-color] duration-300 ${
               i === active ? "w-6 bg-accent" : "w-2 bg-white/30 hover:bg-white/50"
             }`}

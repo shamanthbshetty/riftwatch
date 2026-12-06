@@ -72,17 +72,9 @@ interface SubtitleTrack {
 function subtitleRank(s: SubtitleTrack): number {
   const lang = (s.srclang || "").trim().toLowerCase();
   const label = (s.label || "").trim().toLowerCase();
-  const english =
-    lang === "en" ||
-    lang.startsWith("en-") ||
-    lang.startsWith("eng") ||
-    label.includes("english");
+  const english = lang === "en" || lang.startsWith("en-") || lang.startsWith("eng") || label.includes("english");
   if (!english) return 2;
-  if (
-    label.includes("forced") ||
-    label.includes("sdh") ||
-    label.includes("dubtitle")
-  ) {
+  if (label.includes("forced") || label.includes("sdh") || label.includes("dubtitle")) {
     return 1;
   }
   return 0;
@@ -112,10 +104,7 @@ function pickAutoCaption(subs: SubtitleTrack[]): number {
 }
 
 /** Progress-bar geometry of a pointer event, as a 0..1 fraction. */
-function fracFromEvent(
-  e: { clientX: number },
-  el: HTMLElement
-): number {
+function fracFromEvent(e: { clientX: number }, el: HTMLElement): number {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0) return 0;
   return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -184,22 +173,33 @@ export default function VideoPlayer({
   const containerRef = useRef<HTMLDivElement>(null);
   const resumePref = useResumePref();
   const resumePrefRef = useRef(resumePref);
-  useEffect(() => { resumePrefRef.current = resumePref; }, [resumePref]);
+  useEffect(() => {
+    resumePrefRef.current = resumePref;
+  }, [resumePref]);
   const storageKeyRef = useRef(storageKey);
-  useEffect(() => { storageKeyRef.current = storageKey; }, [storageKey]);
+  useEffect(() => {
+    storageKeyRef.current = storageKey;
+  }, [storageKey]);
   const lastSaveRef = useRef(0);
   const restoredRef = useRef(false);
-  useEffect(() => { restoredRef.current = false; }, [src]);
+  useEffect(() => {
+    restoredRef.current = false;
+  }, [src]);
   const reloadingRef = useRef(false);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallStartRef = useRef({ pos: 0, attempts: 0 });
   const clearStallTimer = useCallback(() => {
-    if (stallTimerRef.current) { clearTimeout(stallTimerRef.current); stallTimerRef.current = null; }
+    if (stallTimerRef.current) {
+      clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
   }, []);
   const barRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<import("hls.js").default | null>(null);
   const onNextRef = useRef(onNext);
-  useEffect(() => { onNextRef.current = onNext; }, [onNext]);
+  useEffect(() => {
+    onNextRef.current = onNext;
+  }, [onNext]);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
 
@@ -212,13 +212,27 @@ export default function VideoPlayer({
   const autoSkipRef = useRef(autoSkip);
   const skipIntroRef = useRef(skipIntro);
   const skipOutroRef = useRef(skipOutro);
-  useEffect(() => { onEndedRef.current = onEnded; }, [onEnded]);
-  useEffect(() => { onErrorRef.current = onError; }, [onError]);
-  useEffect(() => { onFirstPlayRef.current = onFirstPlay; }, [onFirstPlay]);
-  useEffect(() => { subtitlesRef.current = subtitles; }, [subtitles]);
-  useEffect(() => { autoSkipRef.current = autoSkip; }, [autoSkip]);
-  useEffect(() => { skipIntroRef.current = skipIntro; }, [skipIntro]);
-  useEffect(() => { skipOutroRef.current = skipOutro; }, [skipOutro]);
+  useEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
+  useEffect(() => {
+    onFirstPlayRef.current = onFirstPlay;
+  }, [onFirstPlay]);
+  useEffect(() => {
+    subtitlesRef.current = subtitles;
+  }, [subtitles]);
+  useEffect(() => {
+    autoSkipRef.current = autoSkip;
+  }, [autoSkip]);
+  useEffect(() => {
+    skipIntroRef.current = skipIntro;
+  }, [skipIntro]);
+  useEffect(() => {
+    skipOutroRef.current = skipOutro;
+  }, [skipOutro]);
 
   const subtitlesKey = useMemo(() => (subtitles ?? []).map((s) => s.url).join("|"), [subtitles]);
   // Which track to show when the user has not picked one: English first.
@@ -236,9 +250,7 @@ export default function VideoPlayer({
   const [levelPicked, setLevelPicked] = useState(-1); // -1 = auto
   const [activeLevel, setActiveLevel] = useState(-1);
   const [speed, setSpeed] = useState(1);
-  const [captionChoice, setCaptionChoice] = useState<number | null>(
-    subtitlesDefaultOff ? -1 : null,
-  );
+  const [captionChoice, setCaptionChoice] = useState<number | null>(subtitlesDefaultOff ? -1 : null);
   const [cueText, setCueText] = useState<string | null>(null);
   // Subtitle sync correction in seconds (positive = subs later). Fine-tuned
   // from the settings panel; sources occasionally ship VTTs offset from the
@@ -248,10 +260,7 @@ export default function VideoPlayer({
   const [controlsOn, setControlsOn] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pipAvailable] = useState(
-    () =>
-      typeof document !== "undefined" &&
-      "pictureInPictureEnabled" in document &&
-      document.pictureInPictureEnabled
+    () => typeof document !== "undefined" && "pictureInPictureEnabled" in document && document.pictureInPictureEnabled,
   );
   const [scrub, setScrub] = useState<number | null>(null); // 0..1 while dragging
   const [mutedByAutoplay, setMutedByAutoplay] = useState(false);
@@ -262,9 +271,13 @@ export default function VideoPlayer({
   const menuOpenRef = useRef(menuOpen);
   const scrubRef = useRef(false);
   const menuScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { menuOpenRef.current = menuOpen; }, [menuOpen]);
+  useEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
   const durationRef = useRef(0);
-  useEffect(() => { durationRef.current = duration; }, [duration]);
+  useEffect(() => {
+    durationRef.current = duration;
+  }, [duration]);
   // A separate, muted player renders scrub thumbnails without disturbing
   // playback. It loads only the lowest variant and seeks on hover.
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -273,7 +286,9 @@ export default function VideoPlayer({
 
   /* keep url state in a ref for long-lived (empty-deps) handlers */
   const srcRef = useRef(src);
-  useEffect(() => { srcRef.current = src; }, [src]);
+  useEffect(() => {
+    srcRef.current = src;
+  }, [src]);
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */
   useEffect(() => {
@@ -305,12 +320,16 @@ export default function VideoPlayer({
       try {
         await el.play();
         return;
-      } catch { /* unmuted blocked — fall through */ }
+      } catch {
+        /* unmuted blocked — fall through */
+      }
       try {
         el.muted = true;
         await el.play();
         if (!cancelled) setMutedByAutoplay(true);
-      } catch { /* hard-blocked — the big play button remains */ }
+      } catch {
+        /* hard-blocked — the big play button remains */
+      }
     };
 
     const setupHls = async () => {
@@ -376,9 +395,7 @@ export default function VideoPlayer({
           const list = (hls.levels ?? [])
             .map((l, index): LevelInfo => ({
               index,
-              label: l.height
-                ? `${l.height}p`
-                : `${Math.round((l.bitrate ?? 0) / 1000)}k`,
+              label: l.height ? `${l.height}p` : `${Math.round((l.bitrate ?? 0) / 1000)}k`,
             }))
             .sort((a, b) => {
               const ha = parseInt(a.label) || 0;
@@ -490,7 +507,11 @@ export default function VideoPlayer({
       video.removeEventListener("play", handleFirstPlay);
       video.removeEventListener("error", handleError);
       if (hls) {
-        try { hls.destroy(); } catch { /* already destroyed */ }
+        try {
+          hls.destroy();
+        } catch {
+          /* already destroyed */
+        }
         hls = null;
       }
       hlsRef.current = null;
@@ -498,9 +519,17 @@ export default function VideoPlayer({
       // Belt and braces: even if teardown races the media pipeline, silence
       // this element now — a detached <video> would otherwise keep playing
       // audio with no way to reach it.
-      try { video.pause(); } catch { /* not attached */ }
+      try {
+        video.pause();
+      } catch {
+        /* not attached */
+      }
       video.removeAttribute("src");
-      try { video.load(); } catch { /* not attached */ }
+      try {
+        video.load();
+      } catch {
+        /* not attached */
+      }
     };
   }, [src, subtitlesKey, audioTrack]);
 
@@ -556,7 +585,7 @@ export default function VideoPlayer({
       for (let i = 0; i < v.textTracks.length; i++) {
         v.textTracks[i].mode = i === idx && has ? "hidden" : "disabled";
       }
-      const want = has && idx >= 0 ? v.textTracks[idx] ?? null : null;
+      const want = has && idx >= 0 ? (v.textTracks[idx] ?? null) : null;
       if (want !== prev) {
         if (prev) prev.removeEventListener("cuechange", onCueChange);
         prev = want;
@@ -624,7 +653,9 @@ export default function VideoPlayer({
         }
       }
     };
-    const onPlay = () => { setPlaying(true); };
+    const onPlay = () => {
+      setPlaying(true);
+    };
     const onPause = () => {
       setPlaying(false);
       setControlsOn(true);
@@ -637,12 +668,19 @@ export default function VideoPlayer({
     const onLoadedMetaRestore = () => {
       if (restoredRef.current) return;
       const key = storageKeyRef.current;
-      if (!key || !resumePrefRef.current) { restoredRef.current = true; return; }
+      if (!key || !resumePrefRef.current) {
+        restoredRef.current = true;
+        return;
+      }
       const saved = getResumePos(key);
       // Don't resume inside the last 30s — the credits would roll immediately.
       const end = (v.duration || Infinity) - 30;
       if (saved > 10 && Number.isFinite(saved) && saved < end) {
-        try { v.currentTime = saved; } catch { /* ignore */ }
+        try {
+          v.currentTime = saved;
+        } catch {
+          /* ignore */
+        }
       }
       restoredRef.current = true;
     };
@@ -673,11 +711,17 @@ export default function VideoPlayer({
           const onCanPlay = () => {
             el.removeEventListener("canplay", onCanPlay);
             reloadingRef.current = false;
-            try { el.currentTime = saved; } catch { /* ignore */ }
+            try {
+              el.currentTime = saved;
+            } catch {
+              /* ignore */
+            }
             void el.play().catch(() => {});
           };
           el.addEventListener("canplay", onCanPlay);
-          setTimeout(() => { reloadingRef.current = false; }, 10000);
+          setTimeout(() => {
+            reloadingRef.current = false;
+          }, 10000);
           stallTimerRef.current = setTimeout(tryRecover, 8000);
         } else {
           // Still stuck — escalate to source failover so the watch page can
@@ -691,9 +735,15 @@ export default function VideoPlayer({
       stallTimerRef.current = setTimeout(tryRecover, 10000);
     };
     const onStalled = () => onWaiting();
-    const onReady = () => { setBuffering(false); clearStallTimer(); };
+    const onReady = () => {
+      setBuffering(false);
+      clearStallTimer();
+    };
     const onRate = () => setSpeed(v.playbackRate);
-    const onVol = () => { setVolume(v.volume); setMuted(v.muted); };
+    const onVol = () => {
+      setVolume(v.volume);
+      setMuted(v.muted);
+    };
     const onPipEnter = () => setMenuOpen(false);
 
     v.addEventListener("timeupdate", pushTime);
@@ -765,7 +815,9 @@ export default function VideoPlayer({
         if (!ctx) return;
         ctx.drawImage(pv, 0, 0, canvas.width, canvas.height);
         setPreviewFrame(canvas.toDataURL("image/jpeg", 0.6));
-      } catch { /* tainted or not ready — keep the plain time tooltip */ }
+      } catch {
+        /* tainted or not ready — keep the plain time tooltip */
+      }
     };
     pv.addEventListener("seeked", drawFrame);
 
@@ -799,7 +851,11 @@ export default function VideoPlayer({
       pv.removeEventListener("seeked", drawFrame);
       if (previewSeekTimer.current) clearTimeout(previewSeekTimer.current);
       previewBucket.current = null;
-      try { phls?.destroy(); } catch { /* already gone */ }
+      try {
+        phls?.destroy();
+      } catch {
+        /* already gone */
+      }
       if (previewFrame) setPreviewFrame(null);
       pv.removeAttribute("src");
       pv.load();
@@ -833,11 +889,14 @@ export default function VideoPlayer({
     setCurrentTime(v.currentTime);
   }, []);
 
-  const skip = useCallback((delta: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    seekTo(v.currentTime + delta);
-  }, [seekTo]);
+  const skip = useCallback(
+    (delta: number) => {
+      const v = videoRef.current;
+      if (!v) return;
+      seekTo(v.currentTime + delta);
+    },
+    [seekTo],
+  );
 
   const toggleFullscreen = useCallback(async () => {
     const el = containerRef.current;
@@ -856,7 +915,9 @@ export default function VideoPlayer({
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await v.requestPictureInPicture();
-    } catch { /* PiP rejected — ignore */ }
+    } catch {
+      /* PiP rejected — ignore */
+    }
   }, [pipAvailable]);
 
   const pickLevel = useCallback((idx: number) => {
@@ -908,9 +969,12 @@ export default function VideoPlayer({
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" || target.isContentEditable)
-      ) return;
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      )
+        return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const v = videoRef.current;
@@ -1003,24 +1067,31 @@ export default function VideoPlayer({
         const pv = previewVideoRef.current;
         if (!pv || !Number.isFinite(pv.duration) || pv.duration <= 0) return;
         const target = Math.min(Math.max(0, t), pv.duration - 0.1);
-        try { pv.currentTime = target; } catch { /* not seekable yet */ }
+        try {
+          pv.currentTime = target;
+        } catch {
+          /* not seekable yet */
+        }
       }, 90);
     }
     void e.stopPropagation();
   }, []);
 
-  const onBarPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const bar = barRef.current;
-    if (!bar) return;
-    if (scrubRef.current) {
-      const f = fracFromEvent(e, bar);
-      seekTo(f * durationRef.current);
-      setCurrentTime(f * durationRef.current);
-      scrubRef.current = false;
-      setScrub(null);
-      bar.releasePointerCapture?.(e.pointerId);
-    }
-  }, [seekTo]);
+  const onBarPointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const bar = barRef.current;
+      if (!bar) return;
+      if (scrubRef.current) {
+        const f = fracFromEvent(e, bar);
+        seekTo(f * durationRef.current);
+        setCurrentTime(f * durationRef.current);
+        scrubRef.current = false;
+        setScrub(null);
+        bar.releasePointerCapture?.(e.pointerId);
+      }
+    },
+    [seekTo],
+  );
 
   const onBarPointerLeave = useCallback(() => {
     setPreview(null);
@@ -1040,12 +1111,22 @@ export default function VideoPlayer({
     const v = videoRef.current;
     if (!v || !autoSkipRef.current) return;
     const t = v.currentTime;
-    if (!introSkipped.current && skipIntroRef.current && t >= skipIntroRef.current.start && t < skipIntroRef.current.end - 0.5) {
+    if (
+      !introSkipped.current &&
+      skipIntroRef.current &&
+      t >= skipIntroRef.current.start &&
+      t < skipIntroRef.current.end - 0.5
+    ) {
       introSkipped.current = true;
       seekTo(skipIntroRef.current.end);
       return;
     }
-    if (!outroSkipped.current && skipOutroRef.current && t >= skipOutroRef.current.start && t < skipOutroRef.current.end - 0.5) {
+    if (
+      !outroSkipped.current &&
+      skipOutroRef.current &&
+      t >= skipOutroRef.current.start &&
+      t < skipOutroRef.current.end - 0.5
+    ) {
       outroSkipped.current = true;
       seekTo(skipOutroRef.current.end);
     }
@@ -1059,10 +1140,8 @@ export default function VideoPlayer({
     return () => v.removeEventListener("timeupdate", onTime);
   }, [src, applyAutoSkip]);
 
-  const showIntroPill =
-    !!skipIntro && currentTime >= skipIntro.start + 0.5 && currentTime < skipIntro.end - 0.5;
-  const showOutroPill =
-    !!skipOutro && currentTime >= skipOutro.start + 0.5 && currentTime < skipOutro.end - 0.5;
+  const showIntroPill = !!skipIntro && currentTime >= skipIntro.start + 0.5 && currentTime < skipIntro.end - 0.5;
+  const showOutroPill = !!skipOutro && currentTime >= skipOutro.start + 0.5 && currentTime < skipOutro.end - 0.5;
 
   /* ------- derived ------- */
   const durationSafe = duration > 0 ? duration : 0;
@@ -1208,7 +1287,11 @@ export default function VideoPlayer({
       {menuOpen && (
         <div className="absolute bottom-20 right-3 z-20 w-64 overflow-hidden rounded-lg border border-white/10 bg-zinc-900/95 text-sm text-white shadow-2xl backdrop-blur">
           <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 font-semibold">
-            <button onClick={() => setMenuOpen(false)} className="rounded p-1 hover:bg-white/10" aria-label="Close settings">
+            <button
+              onClick={() => setMenuOpen(false)}
+              className="rounded p-1 hover:bg-white/10"
+              aria-label="Close settings"
+            >
               {Icon.close}
             </button>
             <span>Settings</span>
@@ -1223,7 +1306,8 @@ export default function VideoPlayer({
                       onClick={() => pickLevel(-1)}
                       className={`rounded px-2.5 py-1 text-xs ${levelPicked === -1 ? "bg-red-500 text-white" : "bg-white/10 hover:bg-white/20"}`}
                     >
-                      Auto{levelPicked === -1 && activeLevel >= 0 && levels.find((l) => l.index === activeLevel)
+                      Auto
+                      {levelPicked === -1 && activeLevel >= 0 && levels.find((l) => l.index === activeLevel)
                         ? ` (${levels.find((l) => l.index === activeLevel)!.label})`
                         : ""}
                     </button>
@@ -1283,8 +1367,12 @@ export default function VideoPlayer({
                   </>
                 ) : (
                   <div className="flex flex-col gap-1">
-                    <span className="rounded bg-white/5 px-2.5 py-1 text-xs text-white/40">Not available on this server</span>
-                    <p className="text-[11px] leading-snug text-white/35">Subtitles are served per-source — switch to a server like Megaplay for tracks.</p>
+                    <span className="rounded bg-white/5 px-2.5 py-1 text-xs text-white/40">
+                      Not available on this server
+                    </span>
+                    <p className="text-[11px] leading-snug text-white/35">
+                      Subtitles are served per-source — switch to a server like Megaplay for tracks.
+                    </p>
                   </div>
                 )}
                 {captionLabels.length > 0 && activeCaptionIdx >= 0 && (
@@ -1296,12 +1384,20 @@ export default function VideoPlayer({
                           key={o}
                           onClick={() => setCaptionOffset(o)}
                           className={`rounded px-2 py-1 text-xs ${captionOffset === o ? "bg-red-500 text-white" : "bg-white/10 hover:bg-white/20"}`}
-                          title={o > 0 ? `Delay subtitle by ${o}s` : o < 0 ? `Advance subtitle by ${Math.abs(o)}s` : "No offset"}
+                          title={
+                            o > 0
+                              ? `Delay subtitle by ${o}s`
+                              : o < 0
+                                ? `Advance subtitle by ${Math.abs(o)}s`
+                                : "No offset"
+                          }
                         >
                           {o === 0 ? "Default" : `${o > 0 ? "+" : ""}${o}s`}
                         </button>
                       ))}
-                      <span className="text-xs text-white/50">{captionOffset === 0 ? "in sync" : captionOffset > 0 ? "subs delayed" : "subs advanced"}</span>
+                      <span className="text-xs text-white/50">
+                        {captionOffset === 0 ? "in sync" : captionOffset > 0 ? "subs delayed" : "subs advanced"}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1337,11 +1433,7 @@ export default function VideoPlayer({
               <Play className="h-3 w-3 fill-black" aria-hidden />
               Play now
             </button>
-            {autoNext && (
-              <span className="text-2xs tabular-nums text-white/55">
-                in {nextCountdown ?? 10}s
-              </span>
-            )}
+            {autoNext && <span className="text-2xs tabular-nums text-white/55">in {nextCountdown ?? 10}s</span>}
           </div>
         </div>
       )}
@@ -1434,13 +1526,25 @@ export default function VideoPlayer({
 
         {/* buttons row */}
         <div className="mt-1 flex items-center gap-1.5 text-white">
-          <button onClick={togglePlay} className="rounded p-1.5 transition hover:bg-white/10" aria-label={playing ? "Pause" : "Play"}>
+          <button
+            onClick={togglePlay}
+            className="rounded p-1.5 transition hover:bg-white/10"
+            aria-label={playing ? "Pause" : "Play"}
+          >
             {playing ? Icon.pause : Icon.play}
           </button>
-          <button onClick={() => skip(-10)} className="rounded p-1.5 transition hover:bg-white/10" aria-label="Back 10 seconds">
+          <button
+            onClick={() => skip(-10)}
+            className="rounded p-1.5 transition hover:bg-white/10"
+            aria-label="Back 10 seconds"
+          >
             {Icon.skipBack}
           </button>
-          <button onClick={() => skip(10)} className="rounded p-1.5 transition hover:bg-white/10" aria-label="Forward 10 seconds">
+          <button
+            onClick={() => skip(10)}
+            className="rounded p-1.5 transition hover:bg-white/10"
+            aria-label="Forward 10 seconds"
+          >
             {Icon.skipFwd}
           </button>
 
@@ -1475,7 +1579,8 @@ export default function VideoPlayer({
           </div>
 
           <span className="ml-1.5 whitespace-nowrap font-mono text-[13px] tabular-nums text-white/90">
-            {fmtTime(scrub !== null ? scrub * durationSafe : currentTime)} <span className="text-white/50">/ {fmtTime(durationSafe)}</span>
+            {fmtTime(scrub !== null ? scrub * durationSafe : currentTime)}{" "}
+            <span className="text-white/50">/ {fmtTime(durationSafe)}</span>
           </span>
 
           <div className="flex-1" />
@@ -1496,16 +1601,29 @@ export default function VideoPlayer({
             {Icon.gear}
           </button>
           {pipAvailable && (
-            <button onClick={() => void togglePip()} className="rounded p-1.5 transition hover:bg-white/10" aria-label="Picture in picture">
+            <button
+              onClick={() => void togglePip()}
+              className="rounded p-1.5 transition hover:bg-white/10"
+              aria-label="Picture in picture"
+            >
               {Icon.pip}
             </button>
           )}
           {onDownload && (
-            <button onClick={onDownload} className="rounded p-1.5 transition hover:bg-white/10" aria-label="Download episode" title="Save offline">
+            <button
+              onClick={onDownload}
+              className="rounded p-1.5 transition hover:bg-white/10"
+              aria-label="Download episode"
+              title="Save offline"
+            >
               <Download className="h-5 w-5" aria-hidden />
             </button>
           )}
-          <button onClick={() => void toggleFullscreen()} className="rounded p-1.5 transition hover:bg-white/10" aria-label="Fullscreen">
+          <button
+            onClick={() => void toggleFullscreen()}
+            className="rounded p-1.5 transition hover:bg-white/10"
+            aria-label="Fullscreen"
+          >
             {isFullscreen ? Icon.fsExit : Icon.fs}
           </button>
         </div>

@@ -55,7 +55,10 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      if (momentumRaf) { cancelAnimationFrame(momentumRaf); momentumRaf = 0; }
+      if (momentumRaf) {
+        cancelAnimationFrame(momentumRaf);
+        momentumRaf = 0;
+      }
       isDown = true;
       moved = false;
       startX = e.clientX;
@@ -81,17 +84,26 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
     const onUp = (e: PointerEvent) => {
       if (!isDown) return;
       isDown = false;
-      try { el.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
       el.style.userSelect = "";
 
       // Reset moved flag after a short delay to allow click event to fire
-      setTimeout(() => { moved = false; }, 50);
+      setTimeout(() => {
+        moved = false;
+      }, 50);
 
       let v = velocity * 16;
       const decay = 0.92;
       const minV = 0.5;
       const step = () => {
-        if (Math.abs(v) < minV) { momentumRaf = 0; return; }
+        if (Math.abs(v) < minV) {
+          momentumRaf = 0;
+          return;
+        }
         el.scrollLeft -= v;
         v *= decay;
         momentumRaf = requestAnimationFrame(step);
@@ -103,11 +115,17 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
     const onUpCancel = (e: PointerEvent) => {
       if (!isDown) return;
       isDown = false;
-      try { el.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
       el.style.userSelect = "";
 
       // Reset moved flag after a short delay to allow click event to fire
-      setTimeout(() => { moved = false; }, 50);
+      setTimeout(() => {
+        moved = false;
+      }, 50);
       velocity = 0;
     };
     // Prevent click-through on cards after a drag.

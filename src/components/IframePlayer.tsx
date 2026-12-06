@@ -65,7 +65,10 @@ export default function IframePlayer({ src, onError, onEnded, onLoad }: IframePl
       <iframe
         ref={iframeRef}
         src={src}
-        onLoad={() => { loadedRef.current = true; onLoad?.(); }}
+        onLoad={() => {
+          loadedRef.current = true;
+          onLoad?.();
+        }}
         className="w-full h-full border-0 overflow-hidden"
         scrolling="no"
         allow="autoplay; fullscreen; picture-in-picture"

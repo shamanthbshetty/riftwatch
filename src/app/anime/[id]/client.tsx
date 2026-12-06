@@ -13,7 +13,14 @@ import Rail from "@/components/Rail";
 import SectionHeader from "@/components/SectionHeader";
 import EmptyState from "@/components/Skeleton";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
-import { addToWatchlist, removeFromWatchlist, setWatchlistStatus, addToHistory, formatMediaTime, type WatchStatus } from "@/lib/storage";
+import {
+  addToWatchlist,
+  removeFromWatchlist,
+  setWatchlistStatus,
+  addToHistory,
+  formatMediaTime,
+  type WatchStatus,
+} from "@/lib/storage";
 import { useWatchlistItems, useAllHistory, useShowResume, useWatchedUpTo, useTitleLang } from "@/lib/useWatchlists";
 import { showRefMatches } from "@/lib/show-match";
 import { sameShow } from "@/lib/show-id";
@@ -98,9 +105,7 @@ export default function AnimeDetailPage() {
   const current = loaded?.key === key ? loaded : null;
   const show = current?.show ?? null;
   const trailerSeed = show?.malId || id;
-  const trailerLookupable = Boolean(
-    show?.malId || /^\d+$/.test(id) || show?.englishName || show?.name,
-  );
+  const trailerLookupable = Boolean(show?.malId || /^\d+$/.test(id) || show?.englishName || show?.name);
   const trailerReady = trailerState?.seed === trailerSeed ? trailerState : null;
   const trailerKey = trailerReady?.key ?? null;
   const trailerDone = trailerReady?.done ?? !trailerLookupable;
@@ -115,7 +120,7 @@ export default function AnimeDetailPage() {
   // id, MAL id) — the entry may have been added from a different surface
   // (spotlight/schedule/search) that used a different id for the same show.
   const wlEntry = show
-    ? watchlist.find((i) => sameShow(i, { id, canonicalId: show._id, malId: show.malId })) ?? null
+    ? (watchlist.find((i) => sameShow(i, { id, canonicalId: show._id, malId: show.malId })) ?? null)
     : null;
   const inWatchlist = wlEntry !== null;
   const wlStatus = wlEntry?.status ?? null;
@@ -124,20 +129,20 @@ export default function AnimeDetailPage() {
   // ever adds it to the watchlist. Use the newest history row to show
   // "Watching"/"Completed" instead of offering "+ Watchlist" again.
   const historyRow = show
-    ? history.find((h) =>
+    ? (history.find((h) =>
         showRefMatches(h, {
           id,
           canonicalId: show._id,
           malId: show.malId,
           title: show.name,
           englishName: show.englishName,
-        })
-      ) ?? null
+        }),
+      ) ?? null)
     : null;
   const historyLastEp = historyRow
     ? (show?.availableEpisodesDetail?.[historyRow.mode] ?? []).reduce(
         (max, value) => Math.max(max, Number(value) || 0),
-        0
+        0,
       )
     : 0;
   const showStillAiring = /releasing|airing|not yet released/i.test(show?.status || "");
@@ -174,7 +179,9 @@ export default function AnimeDetailPage() {
           // Publish the show immediately, then enrich it with titles/schedule/relations.
           setLoaded({ key, show: data, titles: empty, schedule: null, relations: [] });
           if (data.malId) {
-            void fetch(`/api/titles?malId=${encodeURIComponent(data.malId)}&title=${encodeURIComponent(data.englishName || data.name || "")}`)
+            void fetch(
+              `/api/titles?malId=${encodeURIComponent(data.malId)}&title=${encodeURIComponent(data.englishName || data.name || "")}`,
+            )
               .then((r) => r.json())
               .then((t) => {
                 if (cancelled) return;
@@ -313,31 +320,38 @@ export default function AnimeDetailPage() {
     );
   }
 
-  if (!show) return (
-    <div className="max-w-7xl mx-auto page-top pb-8 text-center space-y-4">
-      <EmptyState
-        icon={
-          <svg className="h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        }
-        title="Couldn't load this anime"
-        description="This show may be unavailable right now, or the ID is invalid."
-        action={
-          <button
-            onClick={() => setRetryKey((k) => k + 1)}
-            className="rounded-control border border-border bg-surface px-4 py-2 text-sm font-medium text-text-muted transition-colors hover:bg-surface-hover btn-tap"
-          >
-            Try Again
-          </button>
-        }
-      />
-    </div>
-  );
+  if (!show)
+    return (
+      <div className="max-w-7xl mx-auto page-top pb-8 text-center space-y-4">
+        <EmptyState
+          icon={
+            <svg className="h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1}
+                d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          }
+          title="Couldn't load this anime"
+          description="This show may be unavailable right now, or the ID is invalid."
+          action={
+            <button
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="rounded-control border border-border bg-surface px-4 py-2 text-sm font-medium text-text-muted transition-colors hover:bg-surface-hover btn-tap"
+            >
+              Try Again
+            </button>
+          }
+        />
+      </div>
+    );
 
-  const episodes = mode === "sub"
-    ? (show.availableEpisodesDetail?.sub ?? []).map(Number).sort((a, b) => a - b)
-    : (show.availableEpisodesDetail?.dub ?? []).map(Number).sort((a, b) => a - b);
+  const episodes =
+    mode === "sub"
+      ? (show.availableEpisodesDetail?.sub ?? []).map(Number).sort((a, b) => a - b)
+      : (show.availableEpisodesDetail?.dub ?? []).map(Number).sort((a, b) => a - b);
 
   const subCount = (show.availableEpisodesDetail?.sub ?? []).length;
   const dubCount = (show.availableEpisodesDetail?.dub ?? []).length;
@@ -345,9 +359,8 @@ export default function AnimeDetailPage() {
   const firstEp = episodes[0] ?? 1;
   // "JP" means romaji, never Japanese script.
   const romajiTitle = show.romajiName || show.nativeName || "";
-  const displayTitle = titleLang === "jp"
-    ? (romajiTitle || show.englishName || show.name)
-    : (show.englishName || show.name);
+  const displayTitle =
+    titleLang === "jp" ? romajiTitle || show.englishName || show.name : show.englishName || show.name;
 
   // Only honour the saved position when that episode still exists in its own
   // mode's list — a stale dub position shouldn't hijack a sub-only catalogue.
@@ -358,7 +371,9 @@ export default function AnimeDetailPage() {
     <div className="max-w-7xl mx-auto page-top pb-6 space-y-8">
       {/* Back button */}
       <button onClick={() => router.back()} className="text-text-muted hover:text-foreground transition-colors">
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+        </svg>
       </button>
       {/* Hero section */}
       <div className="relative">
@@ -397,28 +412,56 @@ export default function AnimeDetailPage() {
               )}
               {schedule?.nextEpisode && (
                 <span className="bg-accent/20 text-accent px-2 py-0.5 rounded text-xs font-semibold">
-                  Next: Ep {schedule.nextEpisode.episode}{schedule.nextEpisode.title ? ` — ${schedule.nextEpisode.title}` : ""}
+                  Next: Ep {schedule.nextEpisode.episode}
+                  {schedule.nextEpisode.title ? ` — ${schedule.nextEpisode.title}` : ""}
                 </span>
               )}
             </div>
-            {(show.format || show.season || show.aired || show.duration || show.studios?.length || show.producers?.length) && (
+            {(show.format ||
+              show.season ||
+              show.aired ||
+              show.duration ||
+              show.studios?.length ||
+              show.producers?.length) && (
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
-                {show.format && <span>Type: <span className="text-foreground">{show.format.replace(/_/g, " ")}</span></span>}
-                {show.season && <span>Premiered: <span className="text-foreground">{show.season}</span></span>}
-                {show.aired && <span>Aired: <span className="text-foreground">{show.aired}</span></span>}
-                {show.duration && <span>Duration: <span className="text-foreground">{show.duration}</span></span>}
+                {show.format && (
+                  <span>
+                    Type: <span className="text-foreground">{show.format.replace(/_/g, " ")}</span>
+                  </span>
+                )}
+                {show.season && (
+                  <span>
+                    Premiered: <span className="text-foreground">{show.season}</span>
+                  </span>
+                )}
+                {show.aired && (
+                  <span>
+                    Aired: <span className="text-foreground">{show.aired}</span>
+                  </span>
+                )}
+                {show.duration && (
+                  <span>
+                    Duration: <span className="text-foreground">{show.duration}</span>
+                  </span>
+                )}
                 {show.studios && show.studios.length > 0 && (
-                  <span>Studios: <span className="text-foreground">{show.studios.join(", ")}</span></span>
+                  <span>
+                    Studios: <span className="text-foreground">{show.studios.join(", ")}</span>
+                  </span>
                 )}
                 {show.producers && show.producers.length > 0 && (
-                  <span>Producers: <span className="text-foreground">{show.producers.join(", ")}</span></span>
+                  <span>
+                    Producers: <span className="text-foreground">{show.producers.join(", ")}</span>
+                  </span>
                 )}
               </div>
             )}
             {show.genres?.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {show.genres.map((g) => (
-                  <span key={g} className="text-xs bg-surface-hover px-2.5 py-1 rounded-full text-text-muted">{g}</span>
+                  <span key={g} className="text-xs bg-surface-hover px-2.5 py-1 rounded-full text-text-muted">
+                    {g}
+                  </span>
                 ))}
               </div>
             )}
@@ -435,32 +478,29 @@ export default function AnimeDetailPage() {
                 <button
                   onClick={() =>
                     resumeTarget
-                      ? router.push(`/watch/${id}?ep=${resumeTarget.ep}&mode=${resumeTarget.mode}${show?.name ? `&title=${encodeURIComponent(show.name)}` : ""}`)
+                      ? router.push(
+                          `/watch/${id}?ep=${resumeTarget.ep}&mode=${resumeTarget.mode}${show?.name ? `&title=${encodeURIComponent(show.name)}` : ""}`,
+                        )
                       : selectEpisode(firstEp)
                   }
                   className="bg-accent hover:bg-accent-hover text-white px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors"
                 >
-                  {resumeTarget
-                    ? `Continue · E${resumeTarget.ep} · ${formatMediaTime(resumeTarget.t)}`
-                    : "Watch Now"}
+                  {resumeTarget ? `Continue · E${resumeTarget.ep} · ${formatMediaTime(resumeTarget.t)}` : "Watch Now"}
                 </button>
               ) : (
                 <span className="px-6 py-2.5 rounded-lg text-sm font-semibold bg-surface border border-border text-text-muted">
                   No episodes yet
                 </span>
               )}
-              <SubDubToggle
-                mode={mode}
-                onChange={setMode}
-                subCount={subCount}
-                dubCount={dubCount}
-              />
+              <SubDubToggle mode={mode} onChange={setMode} subCount={subCount} dubCount={dubCount} />
               <button
                 type="button"
                 onClick={() => setTrailerOpen(true)}
                 className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors border border-border"
               >
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
                 Trailer
               </button>
               <WatchlistStatusButton
@@ -530,7 +570,9 @@ export default function AnimeDetailPage() {
                 className="absolute top-2 right-2 z-10 flex items-center justify-center w-8 h-8 rounded-full bg-black/60 text-white/90 hover:text-white hover:bg-black/80 transition-colors"
                 aria-label="Close trailer"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
               </button>
               {trailerKey ? (
                 <iframe
@@ -553,7 +595,9 @@ export default function AnimeDetailPage() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-border"
                   >
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
                     Search YouTube
                   </a>
                 </div>

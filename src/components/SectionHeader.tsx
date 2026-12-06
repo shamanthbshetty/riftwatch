@@ -22,9 +22,7 @@ export default function SectionHeader({ title, href, note, children, emphasis }:
   const titleEl = (
     <h2
       className={
-        emphasis
-          ? "text-2xl font-semibold tracking-tight"
-          : "text-lg font-semibold tracking-tight text-foreground/90"
+        emphasis ? "text-2xl font-semibold tracking-tight" : "text-lg font-semibold tracking-tight text-foreground/90"
       }
     >
       {title}
@@ -36,13 +34,7 @@ export default function SectionHeader({ title, href, note, children, emphasis }:
       <div className="min-w-0">
         {href ? (
           <Link href={href} className="group/title inline-block text-foreground/90 transition-colors hover:text-accent">
-            <h2
-              className={
-                emphasis
-                  ? "text-2xl font-semibold tracking-tight"
-                  : "text-lg font-semibold tracking-tight"
-              }
-            >
+            <h2 className={emphasis ? "text-2xl font-semibold tracking-tight" : "text-lg font-semibold tracking-tight"}>
               {title}
             </h2>
           </Link>

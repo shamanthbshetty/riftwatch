@@ -45,7 +45,10 @@ pub fn normalize_base(url: &str) -> String {
 }
 
 /// Parse `https://host|Label, https://other` entries into (host, label) pairs.
-pub fn parse_mirror_list(entries: &[String], default_labels: &[(&str, &str)]) -> Vec<(String, String)> {
+pub fn parse_mirror_list(
+    entries: &[String],
+    default_labels: &[(&str, &str)],
+) -> Vec<(String, String)> {
     entries
         .iter()
         .map(|entry| {

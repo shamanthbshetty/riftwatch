@@ -28,7 +28,8 @@ pub struct Q {
     pub origin: Option<String>,
 }
 
-static RE_ASS_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d+):(\d+):(\d+)\.(\d+)").unwrap());
+static RE_ASS_TIME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(\d+):(\d+):(\d+)\.(\d+)").unwrap());
 static RE_BRACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[^}]*\}").unwrap());
 static RE_P_STYLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\p[1-9]").unwrap());
 static RE_P_ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\p\d").unwrap());
@@ -52,7 +53,11 @@ fn ass_time_to_ms(t: &str) -> u64 {
     let Some(caps) = RE_ASS_TIME.captures(t.trim()) else {
         return 0;
     };
-    let parse = |i: usize| caps.get(i).and_then(|m| m.as_str().parse::<u64>().ok()).unwrap_or(0);
+    let parse = |i: usize| {
+        caps.get(i)
+            .and_then(|m| m.as_str().parse::<u64>().ok())
+            .unwrap_or(0)
+    };
     parse(1) * 3_600_000 + parse(2) * 60_000 + parse(3) * 1_000 + parse(4) * 10
 }
 
@@ -70,7 +75,10 @@ fn strip_ass_tags(text: &str) -> String {
         return String::new();
     }
     t = RE_P_ANY.replace_all(&t, "").to_string();
-    t = t.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ");
+    t = t
+        .replace("\\N", "\n")
+        .replace("\\n", "\n")
+        .replace("\\h", " ");
     t.trim().to_string()
 }
 
@@ -151,7 +159,12 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
         _ => return (StatusCode::FORBIDDEN, "forbidden").into_response(),
     };
 
-    let referer = sanitize_header(q.referer.as_deref().filter(|r| !r.is_empty()).unwrap_or(&url));
+    let referer = sanitize_header(
+        q.referer
+            .as_deref()
+            .filter(|r| !r.is_empty())
+            .unwrap_or(&url),
+    );
     let origin = q
         .origin
         .clone()
@@ -221,10 +234,8 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
         reqwest::header::CONTENT_TYPE,
         HeaderValue::from_static("text/vtt; charset=utf-8"),
     );
-    resp.headers_mut().insert(
-        "access-control-allow-origin",
-        HeaderValue::from_static("*"),
-    );
+    resp.headers_mut()
+        .insert("access-control-allow-origin", HeaderValue::from_static("*"));
     resp.headers_mut().insert(
         "cache-control",
         HeaderValue::from_static("public, max-age=600"),

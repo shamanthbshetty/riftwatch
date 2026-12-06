@@ -40,14 +40,24 @@ export default function TopRated() {
       removeFromWatchlist(entry.id);
       toast("Removed from watchlist");
     } else {
-      addToWatchlist({ id: a._id, title: a.title, englishName: a.englishName, thumbnail: a.thumbnail, malId: a.malId, lastEp: 0, mode: "sub" });
+      addToWatchlist({
+        id: a._id,
+        title: a.title,
+        englishName: a.englishName,
+        thumbnail: a.thumbnail,
+        malId: a.malId,
+        lastEp: 0,
+        mode: "sub",
+      });
       toast("Added to watchlist", "success");
     }
   }
 
   useEffect(() => {
     cachedFetch<TopRatedItem[]>("/api/top-rated")
-      .then((d) => { if (Array.isArray(d)) setItems(d); })
+      .then((d) => {
+        if (Array.isArray(d)) setItems(d);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

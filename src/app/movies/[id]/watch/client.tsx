@@ -6,7 +6,15 @@ import { useRouter } from "@/lib/tauri-router";
 import { useRouteParam } from "@/lib/use-route-param";
 import VideoPlayer from "@/components/VideoPlayer";
 import IframePlayer from "@/components/IframePlayer";
-import { addToMovieHistory, addToMovieWatchlist, removeFromMovieWatchlist, setMovieWatchlistStatus, setAutoplayPref, markSeasonWatched, type WatchStatus } from "@/lib/storage";
+import {
+  addToMovieHistory,
+  addToMovieWatchlist,
+  removeFromMovieWatchlist,
+  setMovieWatchlistStatus,
+  setAutoplayPref,
+  markSeasonWatched,
+  type WatchStatus,
+} from "@/lib/storage";
 import { useMovieWatchlistItems, useAutoplayPref, useMovieWatchedUpTo } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
@@ -62,12 +70,20 @@ export default function MovieWatchPage() {
   // Hide-watched: persisted opt-in filter for the TV episode list.
   const [hideWatched, setHideWatched] = useState(() => {
     if (typeof window === "undefined") return false;
-    try { return localStorage.getItem("hide-watched") === "1"; } catch { return false; }
+    try {
+      return localStorage.getItem("hide-watched") === "1";
+    } catch {
+      return false;
+    }
   });
   const toggleHideWatched = () => {
     setHideWatched((v) => {
       const next = !v;
-      try { localStorage.setItem("hide-watched", next ? "1" : "0"); } catch { /* quota exceeded */ }
+      try {
+        localStorage.setItem("hide-watched", next ? "1" : "0");
+      } catch {
+        /* quota exceeded */
+      }
       return next;
     });
   };
@@ -99,10 +115,7 @@ export default function MovieWatchPage() {
   const subtitles = current?.subtitles ?? EMPTY_SUBS;
   // Subtitle URLs from the backend are relative proxy paths; in Tauri they must
   // point at the sidecar instead of the custom protocol origin.
-  const playerSubtitles = useMemo(
-    () => subtitles.map((s) => ({ ...s, url: backendMediaUrl(s.url) })),
-    [subtitles],
-  );
+  const playerSubtitles = useMemo(() => subtitles.map((s) => ({ ...s, url: backendMediaUrl(s.url) })), [subtitles]);
   const title = current?.title ?? "";
   const poster = current?.poster ?? "";
   const error = current?.error ?? "";
@@ -155,7 +168,14 @@ export default function MovieWatchPage() {
       })
       .catch(() => {
         if (!cancelled) {
-          setStream({ key: streamKey, sources: EMPTY_SOURCES, subtitles: EMPTY_SUBS, title: "", poster: "", error: "Failed to load stream" });
+          setStream({
+            key: streamKey,
+            sources: EMPTY_SOURCES,
+            subtitles: EMPTY_SUBS,
+            title: "",
+            poster: "",
+            error: "Failed to load stream",
+          });
         }
       });
     return () => {
@@ -209,7 +229,14 @@ export default function MovieWatchPage() {
     if (historyWrittenKeyRef.current === streamKey) return;
     historyWrittenKeyRef.current = streamKey;
     const posterFull = poster ? (posterUrl(poster) ?? "") : "";
-    addToMovieHistory({ id, title, poster: posterFull, type, season: type === "tv" ? season : undefined, episode: type === "tv" ? episode : 1 });
+    addToMovieHistory({
+      id,
+      title,
+      poster: posterFull,
+      type,
+      season: type === "tv" ? season : undefined,
+      episode: type === "tv" ? episode : 1,
+    });
   }, [title, poster, streamKey, id, type, season, episode]);
   const markPlayed = useCallback(() => {
     playedKeyRef.current = streamKey;
@@ -219,26 +246,26 @@ export default function MovieWatchPage() {
     writeMovieHistory();
   }, [writeMovieHistory]);
 
-  const goEp = useCallback((s: number, e: number) => {
-    router.push(`/movies/${id}/watch?type=tv&season=${s}&episode=${e}`);
-  }, [id, router]);
+  const goEp = useCallback(
+    (s: number, e: number) => {
+      router.push(`/movies/${id}/watch?type=tv&season=${s}&episode=${e}`);
+    },
+    [id, router],
+  );
 
   // Season bounds shared by the nav buttons and the auto-next countdown.
   const lastEpThisSeason = episodes.length > 0 ? Math.max(...episodes.map((e) => e.episode_number)) : null;
   const hasNextSeason = seasons.some((s) => s.season_number > season && s.episode_count > 0);
   // Unknown episode list → leave enabled (old behavior); otherwise stop at
   // the end of the season unless another season follows.
-  const hasNext = lastEpThisSeason === null
-    ? true
-    : episode < lastEpThisSeason || hasNextSeason;
+  const hasNext = lastEpThisSeason === null ? true : episode < lastEpThisSeason || hasNextSeason;
   const atSeasonEnd = lastEpThisSeason !== null && episode >= lastEpThisSeason;
 
   // View-based high-water mark for the red watched tiles (anime parity).
   const watchedUpTo = useMovieWatchedUpTo(id);
   const isEpisodeWatched = (epNum: number) =>
     watchedUpTo?.season != null &&
-    (season < watchedUpTo.season ||
-      (season === watchedUpTo.season && epNum <= (watchedUpTo.episode ?? 0)));
+    (season < watchedUpTo.season || (season === watchedUpTo.season && epNum <= (watchedUpTo.episode ?? 0)));
   // The current episode always stays visible even when hide-watched is on.
   const visibleEpisodes = hideWatched
     ? episodes.filter((ep) => ep.episode_number === episode || !isEpisodeWatched(ep.episode_number))
@@ -295,12 +322,16 @@ export default function MovieWatchPage() {
           className="text-text-muted hover:text-foreground transition-colors"
           title="Back to details"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
         </button>
         <div>
           <h1 className="text-sm font-semibold">{title || "Loading..."}</h1>
           {type === "tv" && (
-            <p className="text-xs text-text-muted">Season {season} &middot; Episode {episode}</p>
+            <p className="text-xs text-text-muted">
+              Season {season} &middot; Episode {episode}
+            </p>
           )}
         </div>
       </div>
@@ -329,18 +360,16 @@ export default function MovieWatchPage() {
         />
       )}
       {!loading && !error && currentSource?.embedUrl && !playerError && (
-        <IframePlayer
-          key={playerKey}
-          src={currentSource.embedUrl}
-          onError={handlePlayerError}
-          onLoad={markPlayed}
-        />
+        <IframePlayer key={playerKey} src={currentSource.embedUrl} onError={handlePlayerError} onLoad={markPlayed} />
       )}
       {playerError && (
         <div className="aspect-video rounded-lg bg-surface flex flex-col items-center justify-center text-text-muted text-sm gap-3">
           <p>All sources failed</p>
           <button
-            onClick={() => { setFailedKey(null); setRetryKey((k) => k + 1); }}
+            onClick={() => {
+              setFailedKey(null);
+              setRetryKey((k) => k + 1);
+            }}
             className="px-4 py-2 rounded-lg text-xs font-medium bg-surface-hover hover:bg-border transition-colors"
           >
             Try Again
@@ -426,14 +455,16 @@ export default function MovieWatchPage() {
                 Mark season watched
               </button>
               <button
-              onClick={toggleHideWatched}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                hideWatched ? "bg-accent/20 text-accent" : "bg-surface text-text-muted hover:text-foreground hover:bg-surface-hover"
-              }`}
-              aria-pressed={hideWatched}
-            >
-              Hide watched
-            </button>
+                onClick={toggleHideWatched}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  hideWatched
+                    ? "bg-accent/20 text-accent"
+                    : "bg-surface text-text-muted hover:text-foreground hover:bg-surface-hover"
+                }`}
+                aria-pressed={hideWatched}
+              >
+                Hide watched
+              </button>
             </div>
           </div>
           {visibleEpisodes.length === 0 ? (
@@ -471,31 +502,45 @@ export default function MovieWatchPage() {
         <section>
           <h2 className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3">Seasons</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1.5">
-            {seasons.filter((s) => s.season_number > 0).map((s) => {
-              const isCurrent = s.season_number === season;
-              const isPrequel = s.season_number < season;
-              const isSequel = s.season_number > season;
-              return (
-                <button
-                  key={s.season_number}
-                  onClick={() => goEp(s.season_number, 1)}
-                  className={`text-left px-3 py-2 rounded-md text-xs font-medium transition-colors ${
-                    isCurrent
-                      ? "bg-accent text-white font-bold shadow-md shadow-accent/20"
-                      : "bg-surface hover:bg-surface-hover text-text-muted hover:text-foreground"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    {isPrequel && <span className="text-[9px] px-1 py-0.5 rounded-full bg-text-secondary/20 text-text-secondary font-semibold">Prequel</span>}
-                    {isSequel && <span className="text-[9px] px-1 py-0.5 rounded-full bg-accent/20 text-accent font-semibold">Sequel</span>}
-                    {isCurrent && <span className="text-[9px] px-1 py-0.5 rounded-full bg-accent/30 text-white font-bold">Current</span>}
-                  </div>
-                  <span className="font-semibold">Season {s.season_number}</span>
-                  <span className="mx-1.5 text-text-secondary">—</span>
-                  <span className="truncate">{s.name}</span>
-                </button>
-              );
-            })}
+            {seasons
+              .filter((s) => s.season_number > 0)
+              .map((s) => {
+                const isCurrent = s.season_number === season;
+                const isPrequel = s.season_number < season;
+                const isSequel = s.season_number > season;
+                return (
+                  <button
+                    key={s.season_number}
+                    onClick={() => goEp(s.season_number, 1)}
+                    className={`text-left px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                      isCurrent
+                        ? "bg-accent text-white font-bold shadow-md shadow-accent/20"
+                        : "bg-surface hover:bg-surface-hover text-text-muted hover:text-foreground"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {isPrequel && (
+                        <span className="text-[9px] px-1 py-0.5 rounded-full bg-text-secondary/20 text-text-secondary font-semibold">
+                          Prequel
+                        </span>
+                      )}
+                      {isSequel && (
+                        <span className="text-[9px] px-1 py-0.5 rounded-full bg-accent/20 text-accent font-semibold">
+                          Sequel
+                        </span>
+                      )}
+                      {isCurrent && (
+                        <span className="text-[9px] px-1 py-0.5 rounded-full bg-accent/30 text-white font-bold">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-semibold">Season {s.season_number}</span>
+                    <span className="mx-1.5 text-text-secondary">—</span>
+                    <span className="truncate">{s.name}</span>
+                  </button>
+                );
+              })}
           </div>
         </section>
       )}

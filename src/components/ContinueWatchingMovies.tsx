@@ -12,9 +12,10 @@ import SectionHeader from "./SectionHeader";
 
 function ContinueMovieCard({ item, onRemove }: { item: MovieHistoryItem; onRemove: (id: string) => void }) {
   const resume = useMovieResume(item.id);
-  const matches = resume
-    && resume.type === item.type
-    && (resume.type === "movie" || (resume.season === item.season && resume.episode === item.episode));
+  const matches =
+    resume &&
+    resume.type === item.type &&
+    (resume.type === "movie" || (resume.season === item.season && resume.episode === item.episode));
   const t = matches && resume.t > 10 ? resume.t : 0;
   const duration = matches && resume.d && resume.d > 0 ? resume.d : 0;
   const frac = duration > 0 && t > 0 ? Math.min(0.98, t / duration) : 0;
@@ -57,11 +58,13 @@ function ContinueMovieCard({ item, onRemove }: { item: MovieHistoryItem; onRemov
           </span>
         </div>
       </Link>
-      <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-foreground/90">
-        {item.title}
-      </p>
+      <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-foreground/90">{item.title}</p>
       <button
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRemove(item.id); }}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onRemove(item.id);
+        }}
         aria-label="Remove from continue watching"
         className="absolute right-1.5 top-1.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white/80 opacity-0 transition-[opacity,color,border-color] hover:border-red-400/60 hover:text-red-400 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
       >
@@ -75,11 +78,14 @@ export default function ContinueWatchingMovies() {
   const items = useContinueWatchingMovies();
   const { toast } = useToast();
 
-  const remove = useCallback((id: string) => {
-    // Remove every episode of the show, or the next episode just surfaces.
-    removeFromMovieHistory(id);
-    toast("Removed from history");
-  }, [toast]);
+  const remove = useCallback(
+    (id: string) => {
+      // Remove every episode of the show, or the next episode just surfaces.
+      removeFromMovieHistory(id);
+      toast("Removed from history");
+    },
+    [toast],
+  );
 
   if (items.length === 0) return null;
 

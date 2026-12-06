@@ -170,7 +170,9 @@ pub fn origin_of(raw: &str) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    url::Url::parse(raw).ok().map(|u| u.origin().ascii_serialization())
+    url::Url::parse(raw)
+        .ok()
+        .map(|u| u.origin().ascii_serialization())
 }
 
 /// CR/LF in a header value would make the request fail — clean it instead.

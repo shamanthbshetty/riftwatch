@@ -13,7 +13,13 @@ import {
 } from "@/lib/storage";
 import { useWatchlistItems, useMovieWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
-import { STATUS_ORDER, STATUS_LABELS, STATUS_BADGE_TEXT, STATUS_MENU_CLASS, StatusMenuList } from "@/components/WatchlistStatusButton";
+import {
+  STATUS_ORDER,
+  STATUS_LABELS,
+  STATUS_BADGE_TEXT,
+  STATUS_MENU_CLASS,
+  StatusMenuList,
+} from "@/components/WatchlistStatusButton";
 import EmptyState from "@/components/Skeleton";
 
 const FILTERS: ("all" | WatchStatus)[] = ["all", ...STATUS_ORDER];
@@ -42,7 +48,13 @@ function StatusMenu({ current, onSelect }: { current: WatchStatus; onSelect: (s:
       </button>
       {open && (
         <div className={`absolute left-0 top-full mt-1 w-40 z-40 ${STATUS_MENU_CLASS} origin-top-left`}>
-          <StatusMenuList current={current} onPick={(s) => { onSelect(s); setOpen(false); }} />
+          <StatusMenuList
+            current={current}
+            onPick={(s) => {
+              onSelect(s);
+              setOpen(false);
+            }}
+          />
         </div>
       )}
     </div>
@@ -62,7 +74,9 @@ function WatchlistContent() {
   const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState<"all" | WatchStatus>("all");
   // Right-click context menu: viewport position + the card it targets.
-  const [ctx, setCtx] = useState<{ x: number; y: number; id: string; movie: boolean; status: WatchStatus } | null>(null);
+  const [ctx, setCtx] = useState<{ x: number; y: number; id: string; movie: boolean; status: WatchStatus } | null>(
+    null,
+  );
   const ctxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,8 +87,12 @@ function WatchlistContent() {
       if (ctxRef.current && ctxRef.current.contains(e.target as Node)) return;
       setCtx(null);
     }
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setCtx(null); }
-    function onScroll() { setCtx(null); }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setCtx(null);
+    }
+    function onScroll() {
+      setCtx(null);
+    }
     document.addEventListener("mousedown", onDocClick);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);
@@ -132,7 +150,9 @@ function WatchlistContent() {
     <div className="max-w-7xl mx-auto page-top pb-6 space-y-6">
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-semibold">My Watchlist</h1>
-        <span className="text-xs px-2 py-0.5 rounded bg-surface text-text-muted uppercase">{isMovies ? "Movies" : "Anime"}</span>
+        <span className="text-xs px-2 py-0.5 rounded bg-surface text-text-muted uppercase">
+          {isMovies ? "Movies" : "Anime"}
+        </span>
       </div>
       {items.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
@@ -155,13 +175,16 @@ function WatchlistContent() {
         <EmptyState
           icon={
             <svg className="h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1}
+                d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
+              />
             </svg>
           }
           title="Your watchlist is empty"
-          description={
-            isMovies ? "Search for movies to add them here." : "Search for anime to add them here."
-          }
+          description={isMovies ? "Search for movies to add them here." : "Search for anime to add them here."}
         />
       )}
       {items.length > 0 && (isMovies ? shownMovies : shownAnime).length === 0 && (
@@ -190,11 +213,20 @@ function WatchlistContent() {
                     <>
                       <StatusMenu current={item.status ?? "watching"} onSelect={(s) => changeMovieStatus(item.id, s)} />
                       <button
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeMovie(item.id); }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeMovie(item.id);
+                        }}
                         className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface/90 border border-border flex items-center justify-center text-text-muted hover:text-red-400 hover:border-red-400/50 opacity-0 group-hover:opacity-100 transition-[opacity,color,border-color] z-30"
                       >
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M6 18L18 6M6 6l12 12"
+                          />
                         </svg>
                       </button>
                     </>
@@ -217,11 +249,20 @@ function WatchlistContent() {
                     <>
                       <StatusMenu current={item.status ?? "watching"} onSelect={(s) => changeAnimeStatus(item.id, s)} />
                       <button
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeAnime(item.id); }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeAnime(item.id);
+                        }}
                         className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface/90 border border-border flex items-center justify-center text-text-muted hover:text-red-400 hover:border-red-400/50 opacity-0 group-hover:opacity-100 transition-[opacity,color,border-color] z-30"
                       >
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2.5}
+                            d="M6 18L18 6M6 6l12 12"
+                          />
                         </svg>
                       </button>
                     </>
@@ -258,7 +299,7 @@ function WatchlistContent() {
 
 export default function WatchlistPage() {
   return (
-      <Suspense fallback={<div className="max-w-7xl mx-auto py-8 text-text-muted">Loading...</div>}>
+    <Suspense fallback={<div className="max-w-7xl mx-auto py-8 text-text-muted">Loading...</div>}>
       <WatchlistContent />
     </Suspense>
   );

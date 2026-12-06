@@ -83,14 +83,21 @@ fn js_int_str(v: f64) -> String {
 
 /// TS routes answer failures with `String(e)` on an Error, i.e. "Error: <msg>".
 fn upstream_err(e: impl std::fmt::Display) -> Response {
-    (StatusCode::BAD_GATEWAY, Json(json!({ "error": format!("Error: {e}") }))).into_response()
+    (
+        StatusCode::BAD_GATEWAY,
+        Json(json!({ "error": format!("Error: {e}") })),
+    )
+        .into_response()
 }
 
 fn bad_request(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response()
 }
 
-pub async fn details(State(state): State<AppState>, Query(q): Query<QDetails>) -> impl IntoResponse {
+pub async fn details(
+    State(state): State<AppState>,
+    Query(q): Query<QDetails>,
+) -> impl IntoResponse {
     let id = q.id.as_deref().map_or(0.0, js_number);
     if id == 0.0 || id.is_nan() {
         return bad_request("id required");
@@ -120,7 +127,10 @@ pub async fn details(State(state): State<AppState>, Query(q): Query<QDetails>) -
     (StatusCode::OK, Json(details)).into_response()
 }
 
-pub async fn episodes(State(state): State<AppState>, Query(q): Query<QEpisodes>) -> impl IntoResponse {
+pub async fn episodes(
+    State(state): State<AppState>,
+    Query(q): Query<QEpisodes>,
+) -> impl IntoResponse {
     let id = q.id.as_deref().map_or(0.0, js_number);
     let season = q.season.as_deref().map_or(0.0, js_number);
     if id == 0.0 || id.is_nan() || season == 0.0 || season.is_nan() {
@@ -154,7 +164,11 @@ pub async fn recommendations(
     if id_raw.is_empty() || !id_raw.bytes().all(|b| b.is_ascii_digit()) {
         return bad_request("numeric id required");
     }
-    let typ = if q.typ.as_deref() == Some("tv") { "tv" } else { "movie" };
+    let typ = if q.typ.as_deref() == Some("tv") {
+        "tv"
+    } else {
+        "movie"
+    };
     let id = js_int_str(js_number(id_raw));
     match tmdb::recommendations(&state.http, typ, &id).await {
         Ok(results) => (StatusCode::OK, Json(json!({ "results": results }))).into_response(),
@@ -177,7 +191,10 @@ pub async fn videos(State(state): State<AppState>, Query(q): Query<QDetails>) ->
 
 /// TMDB trailer first; when TMDB has no embeddable YouTube video, look the
 /// title up on AniList (many anime films/series only carry a trailer there).
-pub async fn trailer(State(state): State<AppState>, Query(q): Query<QDetails>) -> impl IntoResponse {
+pub async fn trailer(
+    State(state): State<AppState>,
+    Query(q): Query<QDetails>,
+) -> impl IntoResponse {
     let id = q.id.as_deref().map_or(0.0, js_number);
     if id == 0.0 || id.is_nan() {
         return bad_request("id required");
@@ -298,7 +315,11 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
     }
     let is_tv = q.typ.as_deref() == Some("tv");
     let season = q.season.as_deref().filter(|s| !s.is_empty()).map(js_number);
-    let episode = q.episode.as_deref().filter(|s| !s.is_empty()).map(js_number);
+    let episode = q
+        .episode
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(js_number);
     let is_int = |v: f64| v.is_finite() && v.fract() == 0.0;
     if is_tv {
         match (season, episode) {
@@ -340,7 +361,10 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
                 .cloned()
                 .unwrap_or_default();
             if sources.is_empty() {
-                return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "no sources found" })))
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({ "error": "no sources found" })),
+                )
                     .into_response();
             }
             let subtitles = stream
@@ -348,13 +372,16 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
                 .and_then(|s| s.as_array())
                 .cloned()
                 .unwrap_or_default();
-            (StatusCode::OK, Json(json!({
-                "title": title,
-                "poster": poster,
-                "sources": sources,
-                "subtitles": subtitles,
-            })))
-            .into_response()
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "title": title,
+                    "poster": poster,
+                    "sources": sources,
+                    "subtitles": subtitles,
+                })),
+            )
+                .into_response()
         }
         Err(e) => upstream_err(e),
     }
@@ -373,11 +400,19 @@ fn title_of(r: &Value) -> String {
 fn rank_cmp(a: &str, b: &str, ql: &str) -> Ordering {
     let (a_exact, b_exact) = (a == ql, b == ql);
     if a_exact != b_exact {
-        return if a_exact { Ordering::Less } else { Ordering::Greater };
+        return if a_exact {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
     }
     let (a_starts, b_starts) = (a.starts_with(ql), b.starts_with(ql));
     if a_starts != b_starts {
-        return if a_starts { Ordering::Less } else { Ordering::Greater };
+        return if a_starts {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
     }
     if a_starts {
         return a.chars().count().cmp(&b.chars().count());

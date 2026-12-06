@@ -114,31 +114,51 @@ export function useAllHistory(): HistoryItem[] {
 /** Newest saved playback position for one show ("Continue …" on the detail page). */
 export function useShowResume(id: string): ShowResume | null {
   useCrossTabSync();
-  return useSyncExternalStore(subscribeStore, () => getResumeForShowSnapshot(id), () => null);
+  return useSyncExternalStore(
+    subscribeStore,
+    () => getResumeForShowSnapshot(id),
+    () => null,
+  );
 }
 
 /** Saved playback position for one movie/TV id. */
 export function useMovieResume(id: string): MovieResume | null {
   useCrossTabSync();
-  return useSyncExternalStore(subscribeStore, () => getResumeForMovieSnapshot(id), () => null);
+  return useSyncExternalStore(
+    subscribeStore,
+    () => getResumeForMovieSnapshot(id),
+    () => null,
+  );
 }
 
 /** Episodes of one TV season already watched (detail-page progress chips). */
 export function useMovieSeasonWatched(id: string, season: number): number {
   useCrossTabSync();
-  return useSyncExternalStore(subscribeStore, () => getMovieSeasonWatchedSnapshot(id, season), () => 0);
+  return useSyncExternalStore(
+    subscribeStore,
+    () => getMovieSeasonWatchedSnapshot(id, season),
+    () => 0,
+  );
 }
 
 /** High-water mark for the red watched tiles (reactive + SSR-safe). */
 export function useWatchedUpTo(id: string, mode: "sub" | "dub"): number {
   useCrossTabSync();
-  return useSyncExternalStore(subscribeStore, () => getWatchedUpToSnapshot(id, mode), () => 0);
+  return useSyncExternalStore(
+    subscribeStore,
+    () => getWatchedUpToSnapshot(id, mode),
+    () => 0,
+  );
 }
 
 /** Latest-viewed season/episode of a TV show (red tiles on the watch page). */
 export function useMovieWatchedUpTo(id: string): { season?: number; episode?: number } | null {
   useCrossTabSync();
-  return useSyncExternalStore(subscribeStore, () => getMovieWatchedUpToSnapshot(id), () => null);
+  return useSyncExternalStore(
+    subscribeStore,
+    () => getMovieWatchedUpToSnapshot(id),
+    () => null,
+  );
 }
 
 /** Persisted autoplay preference — read via the external store so the SSR
@@ -168,7 +188,7 @@ export function useNotifications(isMovies: boolean) {
   const list = useSyncExternalStore(
     subscribeStore,
     isMovies ? getMovieNotificationsSnapshot : getNotificationsSnapshot,
-    () => EMPTY_NOTIFICATIONS
+    () => EMPTY_NOTIFICATIONS,
   );
   const unread = useMemo(() => list.filter((n) => !n.read).length, [list]);
   return { notifs: list, unread };

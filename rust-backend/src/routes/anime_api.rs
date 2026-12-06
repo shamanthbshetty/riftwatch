@@ -8,7 +8,7 @@ use axum::{
     response::IntoResponse,
     Json,
 };
-use chrono::{Datelike, FixedOffset, SecondsFormat, Timelike, TimeZone, Utc};
+use chrono::{Datelike, FixedOffset, SecondsFormat, TimeZone, Timelike, Utc};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -176,7 +176,10 @@ pub struct MalQ {
     pub mal_id: Option<String>,
 }
 
-pub async fn jikan_anime(State(state): State<AppState>, Query(q): Query<MalQ>) -> impl IntoResponse {
+pub async fn jikan_anime(
+    State(state): State<AppState>,
+    Query(q): Query<MalQ>,
+) -> impl IntoResponse {
     let mal_id = match q.mal_id {
         Some(v) if !v.is_empty() => v,
         _ => {
@@ -265,7 +268,10 @@ pub struct TrailerQ {
     pub title: Option<String>,
 }
 
-pub async fn trailer(State(state): State<AppState>, Query(q): Query<TrailerQ>) -> impl IntoResponse {
+pub async fn trailer(
+    State(state): State<AppState>,
+    Query(q): Query<TrailerQ>,
+) -> impl IntoResponse {
     let id = parse_id(&q.id);
     let mal_id = parse_id(&q.mal_id);
     let title = q.title.as_deref().map(str::trim).filter(|t| !t.is_empty());
@@ -280,7 +286,10 @@ pub async fn trailer(State(state): State<AppState>, Query(q): Query<TrailerQ>) -
 }
 
 // ── /api/anime/recommendations ──
-pub async fn recommendations(State(state): State<AppState>, Query(q): Query<RelQ>) -> impl IntoResponse {
+pub async fn recommendations(
+    State(state): State<AppState>,
+    Query(q): Query<RelQ>,
+) -> impl IntoResponse {
     let id = parse_id(&q.id);
     let mal_id = parse_id(&q.mal_id);
     match anilist::get_ani_recommendations(&state.http, id, mal_id).await {
@@ -360,8 +369,7 @@ fn sort_entries(entries: &mut [Value]) {
     entries.sort_by(|a, b| {
         let sa = a["score"].as_f64().unwrap_or(0.0);
         let sb = b["score"].as_f64().unwrap_or(0.0);
-        sb.partial_cmp(&sa)
-            .unwrap_or(std::cmp::Ordering::Equal)
+        sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
     });
 }
 
@@ -422,8 +430,16 @@ static UPCOMING_CACHE: LazyLock<Mutex<Option<(Instant, Vec<Value>)>>> =
 async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
     let mut rows = cached_airing_window(state, &UPCOMING_CACHE, 0, 14).await?;
     let now = Utc::now();
-    let start = (now + chrono::Duration::days(1)).format("%Y%m%d").to_string().parse::<i64>().unwrap_or(0);
-    let end = (now + chrono::Duration::days(14)).format("%Y%m%d").to_string().parse::<i64>().unwrap_or(0);
+    let start = (now + chrono::Duration::days(1))
+        .format("%Y%m%d")
+        .to_string()
+        .parse::<i64>()
+        .unwrap_or(0);
+    let end = (now + chrono::Duration::days(14))
+        .format("%Y%m%d")
+        .to_string()
+        .parse::<i64>()
+        .unwrap_or(0);
     if start > 0 && end > 0 {
         for m in anilist::upcoming_media(&state.http, start, end).await {
             let (y, mo, d) = (
@@ -434,7 +450,8 @@ async fn upcoming_schedules(state: &AppState) -> Result<Vec<Value>, String> {
             if y <= 0 || mo == 0 || d == 0 {
                 continue;
             }
-            let ts = Utc.with_ymd_and_hms(y as i32, mo, d, 9, 0, 0)
+            let ts = Utc
+                .with_ymd_and_hms(y as i32, mo, d, 9, 0, 0)
                 .single()
                 .map(|dt| dt.timestamp())
                 .unwrap_or_else(|| now.timestamp() + 3600);
@@ -588,16 +605,27 @@ pub async fn az_list(State(state): State<AppState>, Query(q): Query<AzQ>) -> imp
             Ok(j) => j,
             Err(e) => return err_502(&format!("AniList {}", e)),
         };
-        has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
-        let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+        has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"]
+            .as_bool()
+            .unwrap_or(false);
+        let media = j["data"]["Page"]["media"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         for m in media {
             let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
-            let title = english.or_else(|| m["title"]["romaji"].as_str()).unwrap_or("");
+            let title = english
+                .or_else(|| m["title"]["romaji"].as_str())
+                .unwrap_or("");
             if !starts_with_letter(title) {
                 continue;
             }
             let mal = m["idMal"].as_i64().unwrap_or(0);
-            let id = if mal > 0 { format!("mal-{}", mal) } else { m["id"].to_string() };
+            let id = if mal > 0 {
+                format!("mal-{}", mal)
+            } else {
+                m["id"].to_string()
+            };
             if !seen.insert(id.clone()) {
                 continue;
             }
@@ -630,7 +658,10 @@ pub struct AiringRailQ {
     pub kind: Option<String>,
 }
 
-pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRailQ>) -> impl IntoResponse {
+pub async fn airing_rail(
+    State(state): State<AppState>,
+    Query(q): Query<AiringRailQ>,
+) -> impl IntoResponse {
     let upcoming = q.kind.as_deref() == Some("upcoming");
     let schedules = match if upcoming {
         upcoming_schedules(&state).await
@@ -656,7 +687,11 @@ pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRa
         })
         .collect();
     rows.sort_by(|a, b| {
-        if upcoming { a.0.cmp(&b.0) } else { b.0.cmp(&a.0) }
+        if upcoming {
+            a.0.cmp(&b.0)
+        } else {
+            b.0.cmp(&a.0)
+        }
     });
 
     let mut seen = HashSet::new();
@@ -668,7 +703,9 @@ pub async fn airing_rail(State(state): State<AppState>, Query(q): Query<AiringRa
             continue;
         }
         let english = media["title"]["english"].as_str().filter(|t| !t.is_empty());
-        let title = english.or_else(|| media["title"]["romaji"].as_str()).unwrap_or("");
+        let title = english
+            .or_else(|| media["title"]["romaji"].as_str())
+            .unwrap_or("");
         out.push(json!({
             "_id": mal_id.to_string(),
             "name": title,
@@ -740,13 +777,25 @@ pub async fn browse(State(state): State<AppState>, Query(q): Query<BrowseQ>) -> 
     if let Some(v) = q.status {
         filters.insert("status".into(), json!(v));
     }
-    if let Some(v) = q.rating.and_then(|s| s.parse::<i64>().ok()).filter(|v| (0..=10).contains(v)) {
+    if let Some(v) = q
+        .rating
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|v| (0..=10).contains(v))
+    {
         filters.insert("scoreMin".into(), json!(v * 10));
     }
-    if let Some(v) = q.min_episodes.and_then(|s| s.parse::<i64>().ok()).filter(|v| *v >= 0) {
+    if let Some(v) = q
+        .min_episodes
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|v| *v >= 0)
+    {
         filters.insert("episodesMin".into(), json!(v));
     }
-    if let Some(v) = q.max_episodes.and_then(|s| s.parse::<i64>().ok()).filter(|v| *v >= 0) {
+    if let Some(v) = q
+        .max_episodes
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|v| *v >= 0)
+    {
         filters.insert("episodesMax".into(), json!(v));
     }
     if let Some(v) = q.sort {
@@ -793,19 +842,11 @@ pub async fn search(State(state): State<AppState>, Query(q): Query<SearchQ>) -> 
     // here; the Schedule section is where upcoming titles still appear.
     let not_released = |r: &Value| r["status"].as_str() == Some("NOT_YET_RELEASED");
     let base: Vec<Value> = match &aa {
-        Ok(v) => v
-            .iter()
-            .filter(|r| !not_released(r))
-            .cloned()
-            .collect(),
+        Ok(v) => v.iter().filter(|r| !not_released(r)).cloned().collect(),
         Err(_) => Vec::new(),
     };
     let extra: Vec<Value> = match &al {
-        Ok(v) => v
-            .iter()
-            .filter(|r| !not_released(r))
-            .cloned()
-            .collect(),
+        Ok(v) => v.iter().filter(|r| !not_released(r)).cloned().collect(),
         Err(_) => Vec::new(),
     };
 
@@ -942,7 +983,12 @@ fn collect_ids(groups: &[&Vec<Value>], out: &mut Vec<String>) {
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .map(String::from)
-                .or_else(|| item["malId"].as_str().filter(|s| !s.is_empty()).map(String::from));
+                .or_else(|| {
+                    item["malId"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                });
             let id = match id {
                 Some(i) => i,
                 None => continue,
@@ -993,9 +1039,13 @@ pub async fn random(State(state): State<AppState>, Query(q): Query<RandomQ>) -> 
     // JSON (not a redirect): the client pushes one history entry per shuffle,
     // so Back lands on the previous pick instead of re-rolling.
     let url = if wants_movies {
-        movie_pool().await.unwrap_or_else(|_| "/?tab=movies".to_string())
+        movie_pool()
+            .await
+            .unwrap_or_else(|_| "/?tab=movies".to_string())
     } else {
-        anime_pool(&state.http).await.unwrap_or_else(|_| "/".to_string())
+        anime_pool(&state.http)
+            .await
+            .unwrap_or_else(|_| "/".to_string())
     };
     Json(json!({ "url": url })).into_response()
 }

@@ -272,7 +272,12 @@ async fn resolve_episode(
     tracing::debug!("[anikoto] {} data-id={}", label, data_id);
 
     // 3. Episode list -> target episode's server payload
-    let ep_body = get_text(client, &format!("{}/ajax/episode/list/{}", host, data_id), 8000).await?;
+    let ep_body = get_text(
+        client,
+        &format!("{}/ajax/episode/list/{}", host, data_id),
+        8000,
+    )
+    .await?;
     let ep_html = serde_json::from_str::<Value>(&ep_body)
         .ok()
         .and_then(|v| v.get("result").and_then(|r| r.as_str()).map(String::from))
@@ -319,14 +324,15 @@ async fn resolve_episode(
         // Servers live under div.type[data-type="sub"|"dub"]. When the response
         // declares types we must never fall back to the other variant.
         let mut server_nodes: Vec<ElementRef> = srv_doc
-            .select(&sel(&format!("div.type[data-type=\"{}\"] li[data-link-id]", mode)))
+            .select(&sel(&format!(
+                "div.type[data-type=\"{}\"] li[data-link-id]",
+                mode
+            )))
             .collect();
         // Whether the audio variant was proven: only a data-type-scoped match proves
         // it. The untyped fallback (response carries no type info at all) does not.
         let verified = !server_nodes.is_empty();
-        if server_nodes.is_empty()
-            && srv_doc.select(&sel("div.type[data-type]")).next().is_none()
-        {
+        if server_nodes.is_empty() && srv_doc.select(&sel("div.type[data-type]")).next().is_none() {
             server_nodes = srv_doc.select(&sel("li[data-link-id]")).collect();
         }
         if server_nodes.is_empty() {
@@ -338,7 +344,10 @@ async fn resolve_episode(
             .iter()
             .filter_map(|n| {
                 let link_id = n.attr("data-link-id").filter(|s| !s.is_empty())?;
-                Some((link_id.to_string(), n.text().collect::<String>().trim().to_string()))
+                Some((
+                    link_id.to_string(),
+                    n.text().collect::<String>().trim().to_string(),
+                ))
             })
             .collect();
         (jobs, verified)
@@ -359,15 +368,7 @@ async fn resolve_episode(
     // made the whole Anikoto entry look broken.
     let attempts = jobs.iter().map(|(link_id, name)| {
         try_server(
-            client,
-            host,
-            link_id,
-            name,
-            title,
-            label,
-            mode,
-            verified,
-            &absolute,
+            client, host, link_id, name, title, label, mode, verified, &absolute,
         )
     });
     let settled = futures::future::join_all(attempts).await;
@@ -406,14 +407,12 @@ async fn try_server(
     let body = get_text(client, &server_url, 8000)
         .await
         .map_err(|e| format!("{}: {}", name, trunc(&e, 60)))?;
-    let embed_url = serde_json::from_str::<Value>(&body)
-        .ok()
-        .and_then(|v| {
-            v.get("result")
-                .and_then(|r| r.get("url"))
-                .and_then(|u| u.as_str())
-                .map(String::from)
-        });
+    let embed_url = serde_json::from_str::<Value>(&body).ok().and_then(|v| {
+        v.get("result")
+            .and_then(|r| r.get("url"))
+            .and_then(|u| u.as_str())
+            .map(String::from)
+    });
     let embed_url = match embed_url {
         Some(u) if u.starts_with("http") => u,
         _ => return Ok(None),
@@ -554,10 +553,7 @@ pub async fn get_anikoto_embeds(
 
     let mut results: Vec<Value> = Vec::new();
     for (r, extracted) in resolved.into_iter().zip(extracted_all) {
-        let extracted = extracted
-            .unwrap_or_default()
-            .into_iter()
-            .next();
+        let extracted = extracted.unwrap_or_default().into_iter().next();
         // The extractor proved this server's media is unreachable (blocked
         // segment host) — offering it would only add a dead entry to the
         // server list.

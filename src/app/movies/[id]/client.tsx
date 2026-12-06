@@ -7,7 +7,13 @@ import Image from "next/image";
 import { useRouteParam } from "@/lib/use-route-param";
 import Link from "next/link";
 import { posterUrl, backdropUrl, type MovieDetail, type MovieResult } from "@/lib/movies";
-import { addToMovieWatchlist, removeFromMovieWatchlist, setMovieWatchlistStatus, formatMediaTime, type WatchStatus } from "@/lib/storage";
+import {
+  addToMovieWatchlist,
+  removeFromMovieWatchlist,
+  setMovieWatchlistStatus,
+  formatMediaTime,
+  type WatchStatus,
+} from "@/lib/storage";
 import { useMovieWatchlistItems, useMovieResume, useMovieSeasonWatched } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
@@ -134,7 +140,9 @@ export default function MovieDetailPage() {
     return (
       <div className="max-w-7xl mx-auto page-top pb-16 text-center text-text-muted">
         <p>Movie not found.</p>
-        <Link href="/?tab=movies" className="text-accent hover:underline mt-2 inline-block">Back to Movies</Link>
+        <Link href="/?tab=movies" className="text-accent hover:underline mt-2 inline-block">
+          Back to Movies
+        </Link>
       </div>
     );
   }
@@ -165,13 +173,15 @@ export default function MovieDetailPage() {
       {/* Back button */}
       <div className="max-w-7xl mx-auto pt-4">
         <Link href="/?tab=movies" className="text-text-muted hover:text-foreground transition-colors">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
         </Link>
       </div>
       {/* Backdrop */}
       {backdrop && (
         <div className="relative w-full h-[400px] overflow-hidden">
-            <Image src={backdrop} alt="" fill sizes="100vw" priority className="object-cover" />
+          <Image src={backdrop} alt="" fill sizes="100vw" priority className="object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/30" />
         </div>
       )}
@@ -199,7 +209,9 @@ export default function MovieDetailPage() {
               {detail.runtime && <span className="text-text-muted">{detail.runtime} min</span>}
               {detail.vote_average > 0 && (
                 <span className="flex items-center gap-1 text-accent font-semibold">
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                  </svg>
                   {detail.vote_average.toFixed(1)}
                 </span>
               )}
@@ -210,7 +222,10 @@ export default function MovieDetailPage() {
             {detail.genres?.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {detail.genres.map((g) => (
-                  <span key={g.id} className="text-[11px] px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
+                  <span
+                    key={g.id}
+                    className="text-[11px] px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted"
+                  >
                     {g.name}
                   </span>
                 ))}
@@ -224,9 +239,11 @@ export default function MovieDetailPage() {
               {type === "movie" ? (
                 <Link
                   href={`/movies/${detail.id}/watch?type=movie`}
-                   className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-6 py-2.5 rounded-lg text-sm transition-colors"
+                  className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-6 py-2.5 rounded-lg text-sm transition-colors"
                 >
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
                   {resume?.type === "movie" ? `Continue · ${formatMediaTime(resume.t)}` : "Watch Movie"}
                 </Link>
               ) : (
@@ -236,13 +253,17 @@ export default function MovieDetailPage() {
                       href={`/movies/${detail.id}/watch?type=tv&season=${resume.season}&episode=${resume.episode}`}
                       className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-4 py-2 rounded-lg text-sm transition-colors"
                     >
-                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
                       {`Continue · S${resume.season} E${resume.episode} · ${formatMediaTime(resume.t)}`}
                     </Link>
                   )}
-                  {detail.seasons?.filter((s) => s.season_number > 0).map((s) => (
-                    <SeasonLink key={s.season_number} id={String(detail.id)} season={s} />
-                  ))}
+                  {detail.seasons
+                    ?.filter((s) => s.season_number > 0)
+                    .map((s) => (
+                      <SeasonLink key={s.season_number} id={String(detail.id)} season={s} />
+                    ))}
                 </>
               )}
               <button
@@ -250,7 +271,9 @@ export default function MovieDetailPage() {
                 onClick={() => setTrailerOpen(true)}
                 className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground font-semibold px-4 py-2 rounded-lg text-sm transition-colors border border-border"
               >
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
                 Trailer
               </button>
               <WatchlistStatusButton
@@ -271,7 +294,13 @@ export default function MovieDetailPage() {
                     <div key={c.id} className="flex-shrink-0 w-20 text-center">
                       <div className="relative w-16 h-16 mx-auto rounded-full overflow-hidden bg-surface mb-1">
                         {c.profile_path ? (
-                          <Image src={`https://image.tmdb.org/t/p/w185${c.profile_path}`} alt={c.name} fill className="object-cover" unoptimized />
+                          <Image
+                            src={`https://image.tmdb.org/t/p/w185${c.profile_path}`}
+                            alt={c.name}
+                            fill
+                            className="object-cover"
+                            unoptimized
+                          />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-text-secondary text-xs">
                             {c.name.charAt(0)}
@@ -323,7 +352,9 @@ export default function MovieDetailPage() {
                 className="absolute top-2 right-2 z-10 flex items-center justify-center w-8 h-8 rounded-full bg-black/60 text-white/90 hover:text-white hover:bg-black/80 transition-colors"
                 aria-label="Close trailer"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
               </button>
               {trailerKey ? (
                 <iframe
@@ -346,7 +377,9 @@ export default function MovieDetailPage() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-border"
                   >
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
                     Search YouTube
                   </a>
                 </div>

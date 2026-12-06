@@ -75,10 +75,7 @@ export default function AiringRail() {
             score={item.score ?? null}
             episode={item.episode > 0 ? item.episode : undefined}
             rank={i + 1}
-            meta={[
-              item.episode > 0 ? `EP ${item.episode}` : "",
-              relative(item.airingAt),
-            ].filter(Boolean)}
+            meta={[item.episode > 0 ? `EP ${item.episode}` : "", relative(item.airingAt)].filter(Boolean)}
             className="rail-card"
           />
         ))}

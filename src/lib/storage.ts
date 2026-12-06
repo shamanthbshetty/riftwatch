@@ -81,7 +81,11 @@ function get<T>(key: string): T | null {
 
 function set(key: string, value: unknown) {
   if (typeof window === "undefined") return;
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota exceeded */ }
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* quota exceeded */
+  }
 }
 
 // Per-show metadata/title caches can get large (one show with 1000+ episode
@@ -94,7 +98,11 @@ function pruneShowCaches(): void {
   if (typeof window === "undefined") return;
   try {
     let index: Record<string, number> = {};
-    try { index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {}; } catch { /* ignore */ }
+    try {
+      index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {};
+    } catch {
+      /* ignore */
+    }
     const ids = Object.keys(index).sort((a, b) => index[b] - index[a]);
     let changed = false;
     for (const id of ids.slice(SHOW_CACHE_LIMIT)) {
@@ -104,31 +112,53 @@ function pruneShowCaches(): void {
       changed = true;
     }
     if (changed) localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(index));
-  } catch { /* quota exceeded */ }
+  } catch {
+    /* quota exceeded */
+  }
 }
 
 /** Write a show-info cache entry, evicting the least recently used shows. */
 export function setShowCache(id: string, info: unknown): void {
   try {
     let index: Record<string, number> = {};
-    try { index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {}; } catch { /* ignore */ }
+    try {
+      index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {};
+    } catch {
+      /* ignore */
+    }
     index[id] = Date.now();
     localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(index));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   pruneShowCaches();
-  try { localStorage.setItem(`rw:show:${id}`, JSON.stringify(info)); } catch { /* quota exceeded */ }
+  try {
+    localStorage.setItem(`rw:show:${id}`, JSON.stringify(info));
+  } catch {
+    /* quota exceeded */
+  }
 }
 
 /** Write an episode-title cache entry, evicting the least recently used shows. */
 export function setTitlesCache(id: string, titles: Record<string, string>): void {
   try {
     let index: Record<string, number> = {};
-    try { index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {}; } catch { /* ignore */ }
+    try {
+      index = JSON.parse(localStorage.getItem(CACHE_INDEX_KEY) || "{}") || {};
+    } catch {
+      /* ignore */
+    }
     index[id] = Date.now();
     localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(index));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   pruneShowCaches();
-  try { localStorage.setItem(`rw:titles:${id}`, JSON.stringify(titles)); } catch { /* quota exceeded */ }
+  try {
+    localStorage.setItem(`rw:titles:${id}`, JSON.stringify(titles));
+  } catch {
+    /* quota exceeded */
+  }
 }
 
 // Clean up caches written by older versions on first load.
@@ -183,7 +213,9 @@ export function setAutoplayPref(on: boolean) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(AUTOPLAY_KEY, on ? "1" : "0");
-  } catch { /* quota exceeded */ }
+  } catch {
+    /* quota exceeded */
+  }
   invalidate("autoplay");
 }
 
@@ -207,7 +239,9 @@ export function setSkipPref(on: boolean) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(SKIP_KEY, on ? "1" : "0");
-  } catch { /* quota exceeded */ }
+  } catch {
+    /* quota exceeded */
+  }
   invalidate("autoskip");
 }
 
@@ -230,7 +264,9 @@ export function setResumePref(on: boolean) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(RESUME_PREF_KEY, on ? "1" : "0");
-  } catch { /* quota exceeded */ }
+  } catch {
+    /* quota exceeded */
+  }
   invalidate("resume-pref");
 }
 
@@ -244,10 +280,19 @@ export function storeSignature(): string {
   if (typeof window === "undefined") return "";
   try {
     return [
-      "watchlist", "movie-watchlist", "history", "movie-history",
-      "notifications", "movie-notifications", "resume-pos", "theme",
-      "ep-cache", "tv-ep-cache",
-    ].map((k) => `${k}=${localStorage.getItem(k) ?? ""}`).join("|");
+      "watchlist",
+      "movie-watchlist",
+      "history",
+      "movie-history",
+      "notifications",
+      "movie-notifications",
+      "resume-pos",
+      "theme",
+      "ep-cache",
+      "tv-ep-cache",
+    ]
+      .map((k) => `${k}=${localStorage.getItem(k) ?? ""}`)
+      .join("|");
   } catch {
     return "";
   }
@@ -267,7 +312,7 @@ export function refreshStore() {
     "movie-history",
     "notifications",
     "movie-notifications",
-    "theme"
+    "theme",
   );
 }
 
@@ -286,7 +331,10 @@ export function addToWatchlist(item: Omit<WatchlistItem, "timestamp">) {
 }
 
 export function removeFromWatchlist(id: string) {
-  set("watchlist", getWatchlist().filter((i) => i.id !== id));
+  set(
+    "watchlist",
+    getWatchlist().filter((i) => i.id !== id),
+  );
   const cache = getEpCache();
   delete cache[id];
   set("ep-cache", cache);
@@ -324,7 +372,10 @@ export function removeFromHistory(id: string, ep: number) {
   const group = historyGroups(hist).find((rows) => rows.some((h) => h.id === id));
   if (!group) return;
   const doomed = new Set(group);
-  set("history", hist.filter((h) => !(h.ep === ep && doomed.has(h))));
+  set(
+    "history",
+    hist.filter((h) => !(h.ep === ep && doomed.has(h))),
+  );
   invalidate("history", "anime-continue");
   invalidatePrefix("watched:");
 }
@@ -335,7 +386,10 @@ export function removeShowFromHistory(id: string) {
   const group = historyGroups(hist).find((rows) => rows.some((h) => h.id === id));
   if (!group) return;
   const doomed = new Set(group);
-  set("history", hist.filter((h) => !doomed.has(h)));
+  set(
+    "history",
+    hist.filter((h) => !doomed.has(h)),
+  );
   invalidate("history", "anime-continue");
   invalidatePrefix("watched:");
 }
@@ -350,7 +404,11 @@ function validMalId(h: Pick<HistoryItem, "malId">): string {
 }
 
 function normalizeText(value?: string): string {
-  return (value || "").normalize("NFKC").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return (value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .trim();
 }
 
 function titleKeys(h: HistoryItem): string[] {
@@ -415,9 +473,7 @@ function dedupeHistory(hist: HistoryItem[]): HistoryItem[] {
     for (const r of rows) {
       if ((r.timestamp ?? 0) > (newest.timestamp ?? 0)) newest = r;
     }
-    const canonical = isCanonicalAnimeId(newest.id)
-      ? newest.id
-      : rows.map((r) => r.id).find(isCanonicalAnimeId);
+    const canonical = isCanonicalAnimeId(newest.id) ? newest.id : rows.map((r) => r.id).find(isCanonicalAnimeId);
     out.push(canonical && canonical !== newest.id ? { ...newest, id: canonical } : newest);
   }
   return out.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
@@ -431,8 +487,7 @@ export function getContinueWatching(): HistoryItem[] {
   return dedupeHistory(getHistory()).slice(0, 12);
 }
 
-export const getContinueWatchingSnapshot = (): HistoryItem[] =>
-  cachedSnapshot("anime-continue", getContinueWatching);
+export const getContinueWatchingSnapshot = (): HistoryItem[] => cachedSnapshot("anime-continue", getContinueWatching);
 
 export const getAllHistorySnapshot = (): HistoryItem[] => cachedSnapshot("history", getAllHistory);
 
@@ -653,17 +708,26 @@ export function addNotification(n: Omit<AppNotification, "read" | "timestamp">) 
 }
 
 export function markAllRead() {
-  set("notifications", getNotifications().map((n) => ({ ...n, read: true })));
+  set(
+    "notifications",
+    getNotifications().map((n) => ({ ...n, read: true })),
+  );
   invalidate("notifications");
 }
 
 export function markNotificationRead(id: string) {
-  set("notifications", getNotifications().map((n) => n.id === id ? { ...n, read: true } : n));
+  set(
+    "notifications",
+    getNotifications().map((n) => (n.id === id ? { ...n, read: true } : n)),
+  );
   invalidate("notifications");
 }
 
 export function removeNotification(id: string) {
-  set("notifications", getNotifications().filter((n) => n.id !== id));
+  set(
+    "notifications",
+    getNotifications().filter((n) => n.id !== id),
+  );
   invalidate("notifications");
 }
 
@@ -671,8 +735,7 @@ export function unreadCount(): number {
   return getNotifications().filter((n) => !n.read).length;
 }
 
-export const getNotificationsSnapshot = (): AppNotification[] =>
-  cachedSnapshot("notifications", getNotifications);
+export const getNotificationsSnapshot = (): AppNotification[] => cachedSnapshot("notifications", getNotifications);
 
 // ponytail: movie watchlist & history
 export function getMovieWatchlist(): MovieWatchlistItem[] {
@@ -690,7 +753,10 @@ export function addToMovieWatchlist(item: Omit<MovieWatchlistItem, "timestamp">)
 }
 
 export function removeFromMovieWatchlist(id: string) {
-  set("movie-watchlist", getMovieWatchlist().filter((i) => i.id !== id));
+  set(
+    "movie-watchlist",
+    getMovieWatchlist().filter((i) => i.id !== id),
+  );
   const cache = getTVEpCache();
   delete cache[id];
   set("tv-ep-cache", cache);
@@ -715,7 +781,9 @@ function getMovieHistory(): MovieHistoryItem[] {
 }
 
 export function addToMovieHistory(item: Omit<MovieHistoryItem, "timestamp">) {
-  const hist = getMovieHistory().filter((i) => !(i.id === item.id && i.season === item.season && i.episode === item.episode));
+  const hist = getMovieHistory().filter(
+    (i) => !(i.id === item.id && i.season === item.season && i.episode === item.episode),
+  );
   hist.unshift({ ...item, timestamp: Date.now() });
   if (hist.length > 50) hist.length = 50;
   set("movie-history", hist);
@@ -740,12 +808,15 @@ export const getContinueWatchingMoviesSnapshot = (): MovieHistoryItem[] =>
   cachedSnapshot("movie-continue", getContinueWatchingMovies);
 
 export function removeFromMovieHistory(id: string, season?: number, episode?: number) {
-  set("movie-history", getMovieHistory().filter((i) => {
-    if (i.id !== id) return true;
-    if (season !== undefined && i.season !== season) return true;
-    if (episode !== undefined && i.episode !== episode) return true;
-    return false;
-  }));
+  set(
+    "movie-history",
+    getMovieHistory().filter((i) => {
+      if (i.id !== id) return true;
+      if (season !== undefined && i.season !== season) return true;
+      if (episode !== undefined && i.episode !== episode) return true;
+      return false;
+    }),
+  );
   invalidatePrefix("movie-watched:");
   invalidate("movie-history", "movie-continue");
 }
@@ -759,17 +830,9 @@ export const getMovieSeasonWatchedSnapshot = (id: string, season: number): numbe
   cachedSnapshot(`movie-watched:${id}:${season}`, () => getMovieSeasonWatched(id, season));
 
 /** Bulk-mark every episode of a season as watched (skips ones already there). */
-export function markSeasonWatched(
-  id: string,
-  season: number,
-  episodes: number[],
-  title: string,
-  poster: string,
-) {
+export function markSeasonWatched(id: string, season: number, episodes: number[], title: string, poster: string) {
   const history = getMovieHistory();
-  const existing = new Set(
-    history.filter((h) => h.id === id && h.season === season).map((h) => h.episode),
-  );
+  const existing = new Set(history.filter((h) => h.id === id && h.season === season).map((h) => h.episode));
   const now = Date.now();
   const additions = episodes
     .filter((ep) => !existing.has(ep))
@@ -821,17 +884,26 @@ export function addMovieNotification(n: Omit<AppNotification, "read" | "timestam
 }
 
 export function markAllMovieRead() {
-  set("movie-notifications", getMovieNotifications().map((n) => ({ ...n, read: true })));
+  set(
+    "movie-notifications",
+    getMovieNotifications().map((n) => ({ ...n, read: true })),
+  );
   invalidate("movie-notifications");
 }
 
 export function markMovieNotificationRead(id: string) {
-  set("movie-notifications", getMovieNotifications().map((n) => n.id === id ? { ...n, read: true } : n));
+  set(
+    "movie-notifications",
+    getMovieNotifications().map((n) => (n.id === id ? { ...n, read: true } : n)),
+  );
   invalidate("movie-notifications");
 }
 
 export function removeMovieNotification(id: string) {
-  set("movie-notifications", getMovieNotifications().filter((n) => n.id !== id));
+  set(
+    "movie-notifications",
+    getMovieNotifications().filter((n) => n.id !== id),
+  );
   invalidate("movie-notifications");
 }
 
@@ -855,27 +927,31 @@ export function setTVEpCache(id: string, count: number) {
 }
 
 export function exportData(): string {
-  return JSON.stringify({
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    watchlist: getWatchlist(),
-    history: getHistory(),
-    notifications: getNotifications(),
-    movieWatchlist: getMovieWatchlist(),
-    movieHistory: getMovieHistory(),
-    movieNotifications: getMovieNotifications(),
-    // Everything below was added after v1 shipped; importData skips missing
-    // fields so old backups still load. Kept at version 1 on purpose.
-    resumePositions: get<Record<string, unknown>>(RESUME_KEY) ?? {},
-    prefs: {
-      autoplay: getAutoplayPref(),
-      autoSkip: getSkipPref(),
-      resume: getResumePref(),
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      watchlist: getWatchlist(),
+      history: getHistory(),
+      notifications: getNotifications(),
+      movieWatchlist: getMovieWatchlist(),
+      movieHistory: getMovieHistory(),
+      movieNotifications: getMovieNotifications(),
+      // Everything below was added after v1 shipped; importData skips missing
+      // fields so old backups still load. Kept at version 1 on purpose.
+      resumePositions: get<Record<string, unknown>>(RESUME_KEY) ?? {},
+      prefs: {
+        autoplay: getAutoplayPref(),
+        autoSkip: getSkipPref(),
+        resume: getResumePref(),
+      },
+      epCache: getEpCache(),
+      tvEpCache: getTVEpCache(),
+      theme: getTheme(),
     },
-    epCache: getEpCache(),
-    tvEpCache: getTVEpCache(),
-    theme: getTheme(),
-  }, null, 2);
+    null,
+    2,
+  );
 }
 
 function isItemArray(v: unknown): v is Record<string, unknown>[] {
@@ -890,18 +966,14 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 // would be read by getResumePos() and fed to the player as a seek target.
 function isResumeMap(v: unknown): boolean {
   if (!isPlainObject(v)) return false;
-  return Object.values(v).every(
-    (e) => isPlainObject(e) && typeof e.t === "number" && typeof e.at === "number"
-  );
+  return Object.values(v).every((e) => isPlainObject(e) && typeof e.t === "number" && typeof e.at === "number");
 }
 
 // ep-cache values are either a plain count or { sub, dub }.
 function isEpCache(v: unknown): boolean {
   if (!isPlainObject(v)) return false;
   return Object.values(v).every(
-    (e) =>
-      typeof e === "number" ||
-      (isPlainObject(e) && typeof e.sub === "number" && typeof e.dub === "number")
+    (e) => typeof e === "number" || (isPlainObject(e) && typeof e.sub === "number" && typeof e.dub === "number"),
   );
 }
 
@@ -940,10 +1012,7 @@ export function importData(json: string): { ok: boolean; error?: string } {
     }
     const tvEpCache = data.tvEpCache;
     if (tvEpCache !== undefined && tvEpCache !== null) {
-      if (
-        !isPlainObject(tvEpCache) ||
-        !Object.values(tvEpCache).every((e) => typeof e === "number")
-      ) {
+      if (!isPlainObject(tvEpCache) || !Object.values(tvEpCache).every((e) => typeof e === "number")) {
         return { ok: false, error: 'Invalid "tvEpCache" section' };
       }
       set("tv-ep-cache", tvEpCache);

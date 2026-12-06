@@ -39,14 +39,24 @@ export default function MostPopular() {
       removeFromWatchlist(entry.id);
       toast("Removed from watchlist");
     } else {
-      addToWatchlist({ id: s._id, title: s.name, englishName: s.englishName, thumbnail: s.thumbnail, malId: s.malId ?? "", lastEp: 0, mode: "sub" });
+      addToWatchlist({
+        id: s._id,
+        title: s.name,
+        englishName: s.englishName,
+        thumbnail: s.thumbnail,
+        malId: s.malId ?? "",
+        lastEp: 0,
+        mode: "sub",
+      });
       toast("Added to watchlist", "success");
     }
   }
 
   useEffect(() => {
     cachedFetch<PopularItem[]>("/api/popular")
-      .then((d) => { if (Array.isArray(d)) setItems(d); })
+      .then((d) => {
+        if (Array.isArray(d)) setItems(d);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

@@ -45,10 +45,15 @@ export default function EpisodeNotifier() {
 
         let pruned = false;
         for (const id of Object.keys(cache)) {
-          if (!watchIds.has(id)) { delete cache[id]; pruned = true; }
+          if (!watchIds.has(id)) {
+            delete cache[id];
+            pruned = true;
+          }
         }
         if (pruned) {
-          try { setFullEpCache(cache); } catch {}
+          try {
+            setFullEpCache(cache);
+          } catch {}
         }
 
         for (const item of watchlist) {
@@ -114,7 +119,9 @@ export default function EpisodeNotifier() {
                     const d = await r.json();
                     if (typeof d?.airDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.airDate)) releasedAt = d.airDate;
                   }
-                } catch { /* skip */ }
+                } catch {
+                  /* skip */
+                }
               }
 
               addNotification({
@@ -132,7 +139,9 @@ export default function EpisodeNotifier() {
               });
             }
             setEpCache(item.id, { sub: latestSub, dub: latestDub });
-          } catch { /* skip */ }
+          } catch {
+            /* skip */
+          }
           await new Promise((r) => setTimeout(r, 500));
         }
       } finally {

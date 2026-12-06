@@ -68,7 +68,10 @@ fn resumable_stream(
     first: reqwest::Response,
 ) -> impl Stream<Item = Result<Bytes, io::Error>> {
     let total = end.saturating_sub(start) + 1;
-    let init = ResumeState { res: Some(first), ..state };
+    let init = ResumeState {
+        res: Some(first),
+        ..state
+    };
 
     futures::stream::unfold(init, move |mut st| async move {
         loop {
@@ -176,11 +179,7 @@ pub async fn handler(
     {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                format!("mp4-proxy error: {}", e),
-            )
-                .into_response()
+            return (StatusCode::BAD_GATEWAY, format!("mp4-proxy error: {}", e)).into_response()
         }
         Err(_) => {
             return (
@@ -241,10 +240,8 @@ pub async fn handler(
         .unwrap_or_else(|| HeaderValue::from_static("video/mp4"));
     resp.headers_mut()
         .insert(reqwest::header::CONTENT_TYPE, content_type);
-    resp.headers_mut().insert(
-        "access-control-allow-origin",
-        HeaderValue::from_static("*"),
-    );
+    resp.headers_mut()
+        .insert("access-control-allow-origin", HeaderValue::from_static("*"));
     resp.headers_mut().insert(
         "access-control-allow-headers",
         HeaderValue::from_static("Range"),
@@ -266,12 +263,13 @@ pub async fn handler(
     }
     match accept_ranges {
         Some(v) => {
-            resp.headers_mut()
-                .insert(reqwest::header::ACCEPT_RANGES, v);
+            resp.headers_mut().insert(reqwest::header::ACCEPT_RANGES, v);
         }
         None => {
-            resp.headers_mut()
-                .insert(reqwest::header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+            resp.headers_mut().insert(
+                reqwest::header::ACCEPT_RANGES,
+                HeaderValue::from_static("bytes"),
+            );
         }
     }
     resp

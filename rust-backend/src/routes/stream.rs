@@ -14,12 +14,12 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::allanime_client::get_show;
+use crate::anilist::anilist_post;
 use crate::scrapers::anikoto::get_anikoto_embeds;
 use crate::scrapers::aniwatch::get_aniwatch_embed;
 use crate::scrapers::kenjitsu::get_kenjitsu_stream;
 use crate::title_score::search_ready;
 use crate::AppState;
-use crate::anilist::anilist_post;
 
 #[derive(Deserialize)]
 pub struct Q {
@@ -66,7 +66,11 @@ fn stream_cache_get(key: &str) -> Option<Vec<Value>> {
 fn stream_cache_set(key: &str, sources: &[Value]) {
     let mut cache = STREAM_CACHE.lock().unwrap_or_else(|p| p.into_inner());
     if cache.len() >= STREAM_MAX {
-        if let Some(oldest) = cache.iter().min_by_key(|(_, (ts, _))| *ts).map(|(k, _)| k.clone()) {
+        if let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, (ts, _))| *ts)
+            .map(|(k, _)| k.clone())
+        {
             cache.remove(&oldest);
         }
     }
@@ -154,16 +158,8 @@ async fn resolve_show_name(
             let name = attrs["titles"]["en"]
                 .as_str()
                 .filter(|s| !s.is_empty())
-                .or_else(|| {
-                    attrs["titles"]["en_jp"]
-                        .as_str()
-                        .filter(|s| !s.is_empty())
-                })
-                .or_else(|| {
-                    attrs["canonicalTitle"]
-                        .as_str()
-                        .filter(|s| !s.is_empty())
-                })
+                .or_else(|| attrs["titles"]["en_jp"].as_str().filter(|s| !s.is_empty()))
+                .or_else(|| attrs["canonicalTitle"].as_str().filter(|s| !s.is_empty()))
                 .unwrap_or("");
             Some(Resolved {
                 name: search_ready(name),
@@ -283,7 +279,10 @@ fn push_source(r: &Value, wants_dub: bool, seen: &mut HashSet<String>, out: &mut
     if !seen.insert(media_key) {
         return;
     }
-    let has_stream = r["streamUrl"].as_str().map(|s| !s.is_empty()).unwrap_or(false);
+    let has_stream = r["streamUrl"]
+        .as_str()
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
     let mut obj = Map::new();
     obj.insert("sourceName".into(), r["serverName"].clone());
     obj.insert("sourceUrl".into(), r["embedUrl"].clone());
@@ -364,7 +363,10 @@ async fn resolve_sources(
 ) -> Result<Vec<Value>, ResolveErr> {
     let started = Instant::now();
     let resolved = resolve_show_name(&state.http, id, fallback_title).await?;
-    tracing::info!("[stream] show name resolved in {}ms", started.elapsed().as_millis());
+    tracing::info!(
+        "[stream] show name resolved in {}ms",
+        started.elapsed().as_millis()
+    );
     let providers_started = Instant::now();
     // Upstream sites (aniwatch/anikoto) index by English titles, so prefer the
     // English name for searching; fall back to the romaji name when missing.
@@ -450,7 +452,11 @@ async fn resolve_sources(
     // the most subtitle tracks and skip windows), Aniwatch second as failover.
     for k in &anikoto {
         let key = source_media_key(k);
-        let embed = k["embedUrl"].as_str().unwrap_or("").trim_end_matches('/').to_string();
+        let embed = k["embedUrl"]
+            .as_str()
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_string();
         if wants_dub && sub_media.contains(&key) {
             // Providers like Anikoto use ONE m3u8 with separate Japanese and
             // English audio renditions for sub/dub. The shared media key is not
@@ -486,7 +492,9 @@ async fn resolve_sources(
             )
             .await;
             if let Some(a) = &aniwatch {
-                if other.as_ref().map(source_media_key).as_deref() == Some(source_media_key(a).as_str()) {
+                if other.as_ref().map(source_media_key).as_deref()
+                    == Some(source_media_key(a).as_str())
+                {
                     shared = true;
                     break;
                 }
@@ -562,21 +570,37 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
     let fallback_title = q.title.filter(|t| !t.is_empty());
 
     if id.is_empty() || ep_raw.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "id and ep required"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "id and ep required"})),
+        )
+            .into_response();
     }
     // id reaches downstream fetch URLs (kitsu path segment) — same shape gate as
     // /api/episodes so garbage ids can't be interpolated into request paths.
     if !RE_ID.is_match(&id) {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "invalid id"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid id"})),
+        )
+            .into_response();
     }
     // Validate before any provider call: ep lands inside an attribute selector
     // downstream, and an arbitrary mode string would silently disable the
     // sub/dub filter (mode === "dub" would be false for "DUB").
     if !RE_EP.is_match(&ep_raw) {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "ep must be a number"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "ep must be a number"})),
+        )
+            .into_response();
     }
     if mode_raw != "sub" && mode_raw != "dub" {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error": "mode must be sub or dub"}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "mode must be sub or dub"})),
+        )
+            .into_response();
     }
     let ep = ep_raw;
     let mode = mode_raw;
@@ -594,7 +618,10 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
         if let Some(&failed_at) = cache.get(&fail_key) {
             if failed_at.elapsed() < FAIL_TTL {
                 drop(cache);
-                return (StatusCode::BAD_GATEWAY, Json(json!({"error": "No sources found"})))
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(json!({"error": "No sources found"})),
+                )
                     .into_response();
             }
             cache.remove(&fail_key);
@@ -621,9 +648,11 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
             }
             Json(json!({"sourceUrls": sources})).into_response()
         }
-        Err(ResolveErr::NotFound) => {
-            (StatusCode::NOT_FOUND, Json(json!({"error": "Anime not found"}))).into_response()
-        }
+        Err(ResolveErr::NotFound) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "Anime not found"})),
+        )
+            .into_response(),
         Err(ResolveErr::Upstream(e)) => (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": format!("Anime lookup temporarily unavailable ({e})") })),

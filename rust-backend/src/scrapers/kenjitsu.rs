@@ -148,7 +148,11 @@ async fn get_anizone_stream(
 
     let detail = fetch_json(
         client,
-        &format!("{}/api/anizone/anime/{}", base, urlencoding::encode(&show_id)),
+        &format!(
+            "{}/api/anizone/anime/{}",
+            base,
+            urlencoding::encode(&show_id)
+        ),
     )
     .await?;
     let episodes = detail.get("providerEpisodes")?.as_array()?;
@@ -157,7 +161,9 @@ async fn get_anizone_stream(
     }
     // No fallback to episodes[0]: serving a wrong episode on a wrong ID match
     // is worse than reporting the provider had nothing.
-    let target = episodes.iter().find(|e| js_string(&e["episodeNumber"]) == ep)?;
+    let target = episodes
+        .iter()
+        .find(|e| js_string(&e["episodeNumber"]) == ep)?;
     let episode_id = target.get("episodeId")?;
     let episode_id = match episode_id {
         Value::String(s) => s.clone(),
@@ -203,12 +209,7 @@ async fn get_anizone_stream(
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.is_empty())
                 .unwrap_or("Subtitles");
-            raw_tracks.push(RawTrack::new(
-                label,
-                s_url,
-                None,
-                Some(referer.to_string()),
-            ));
+            raw_tracks.push(RawTrack::new(label, s_url, None, Some(referer.to_string())));
         }
     }
     let subtitles = resolve_tracks(client, raw_tracks).await;
@@ -256,7 +257,9 @@ async fn get_animeheaven_stream(
     if episodes.is_empty() {
         return None;
     }
-    let target = episodes.iter().find(|e| js_string(&e["episodeNumber"]) == ep)?;
+    let target = episodes
+        .iter()
+        .find(|e| js_string(&e["episodeNumber"]) == ep)?;
     let episode_id = target.get("episodeId")?;
     let episode_id = match episode_id {
         Value::String(s) => s.clone(),
@@ -287,8 +290,8 @@ async fn get_animeheaven_stream(
 
     // URL shape wins over the upstream flag: an .m3u8 URL routed to the mp4
     // proxy (or vice versa) plays nothing.
-    let is_mp4 = !src_url.contains(".m3u8")
-        && (src_url.contains(".mp4") || !truthy(&src["isM3u8"]));
+    let is_mp4 =
+        !src_url.contains(".m3u8") && (src_url.contains(".mp4") || !truthy(&src["isM3u8"]));
     let proxy_path = if is_mp4 {
         "/api/movies/mp4-proxy"
     } else {
@@ -318,12 +321,7 @@ async fn get_animeheaven_stream(
                 .and_then(|v| v.as_str())
                 .filter(|l| !l.is_empty())
                 .map(|l| l.to_string());
-            raw_tracks.push(RawTrack::new(
-                label,
-                s_url,
-                lang,
-                Some(referer.to_string()),
-            ));
+            raw_tracks.push(RawTrack::new(label, s_url, lang, Some(referer.to_string())));
         }
     }
     let subtitles = resolve_tracks(client, raw_tracks).await;

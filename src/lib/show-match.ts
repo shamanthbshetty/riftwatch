@@ -10,7 +10,11 @@ function validMalId(value?: string): string {
 
 /** Title key for cross-source comparisons (punctuation/case insensitive). */
 export function normalizeShowTitle(value?: string): string {
-  return (value || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return (value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 export interface MatchableEntry {

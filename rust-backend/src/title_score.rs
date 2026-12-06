@@ -176,8 +176,8 @@ fn base_score(q: &str, c: &str) -> i32 {
     }
 
     // Reward coverage of the query, penalise extra words (spin-offs, sequels).
-    let mut score =
-        (hits as f64 / q_words.len() as f64 * 500.0) - ((c_words.len().saturating_sub(hits)) as f64 * 25.0);
+    let mut score = (hits as f64 / q_words.len() as f64 * 500.0)
+        - ((c_words.len().saturating_sub(hits)) as f64 * 25.0);
 
     // Season agreement/disagreement.
     if let Some(q_season) = season_of(&q) {
@@ -345,7 +345,10 @@ mod tests {
     #[test]
     fn keeps_series_and_season_matching_intact() {
         assert_eq!(
-            identity_rank("The Quintessential Quintuplets", "The Quintessential Quintuplets"),
+            identity_rank(
+                "The Quintessential Quintuplets",
+                "The Quintessential Quintuplets"
+            ),
             0
         );
         assert_eq!(identity_rank("Naruto Shippuden", "Naruto Shippuden"), 0);

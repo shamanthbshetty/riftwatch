@@ -48,19 +48,33 @@ const CATS: Record<string, CatMeta> = {
   popular: { title: "Most Popular", endpoint: "/api/popular", note: "Last 30 days", kind: "anime" },
   "top-rated": { title: "Top Rated", endpoint: "/api/top-rated", kind: "anime" },
   "movies-trending": {
-    title: "Trending Movies", endpoint: "/api/movies/trending", kind: "movie", mediaType: "movie",
+    title: "Trending Movies",
+    endpoint: "/api/movies/trending",
+    kind: "movie",
+    mediaType: "movie",
     pickMovies: (d) => (d as MoviesTrendingJson).movies ?? [],
   },
   "tv-trending": {
-    title: "Trending TV Shows", endpoint: "/api/movies/trending", kind: "movie", mediaType: "tv",
+    title: "Trending TV Shows",
+    endpoint: "/api/movies/trending",
+    kind: "movie",
+    mediaType: "tv",
     pickMovies: (d) => (d as MoviesTrendingJson).tv ?? [],
   },
   "movies-top": {
-    title: "Top Rated Movies", endpoint: "/api/movies/top-rated", kind: "movie", mediaType: "movie", showScore: true,
+    title: "Top Rated Movies",
+    endpoint: "/api/movies/top-rated",
+    kind: "movie",
+    mediaType: "movie",
+    showScore: true,
     pickMovies: (d) => (d as MoviesTopJson).movies?.results ?? [],
   },
   "tv-top": {
-    title: "Top Rated TV Shows", endpoint: "/api/movies/top-rated", kind: "movie", mediaType: "tv", showScore: true,
+    title: "Top Rated TV Shows",
+    endpoint: "/api/movies/top-rated",
+    kind: "movie",
+    mediaType: "tv",
+    showScore: true,
     pickMovies: (d) => (d as MoviesTopJson).tv?.results ?? [],
   },
 };
@@ -92,8 +106,15 @@ export default function BrowsePage() {
           }
         }
       })
-      .catch(() => { if (!cancelled) { setItems([]); setMovies([]); } });
-    return () => { cancelled = true; };
+      .catch(() => {
+        if (!cancelled) {
+          setItems([]);
+          setMovies([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [endpoint, meta]);
 
   // Invalid category -> existing 404 route. Called after hooks (throws).
@@ -117,8 +138,7 @@ export default function BrowsePage() {
           &larr; Home
         </Link>
         <h1 className="text-lg font-semibold">
-          {meta.title}{" "}
-          <span className="text-text-muted font-normal">({count ?? "…"})</span>
+          {meta.title} <span className="text-text-muted font-normal">({count ?? "…"})</span>
         </h1>
         {meta.note && <span className="text-xs text-text-secondary">{meta.note}</span>}
         {meta.kind === "anime" && (
@@ -138,7 +158,14 @@ export default function BrowsePage() {
             title="Random from this list"
             aria-label="Shuffle this list"
           >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></svg>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"
+              />
+            </svg>
             Shuffle
           </button>
         )}

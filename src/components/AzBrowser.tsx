@@ -43,8 +43,15 @@ export default function AzBrowser() {
         setPage(1);
         setFailed(false);
       })
-      .catch(() => { if (!cancelled) { setItems([]); setFailed(true); } });
-    return () => { cancelled = true; };
+      .catch(() => {
+        if (!cancelled) {
+          setItems([]);
+          setFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [letter]);
 
   function selectLetter(next: string) {

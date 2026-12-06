@@ -287,83 +287,90 @@ async fn get_embed_url(
     let (typed, verified) = {
         let document = Html::parse_document(&html_like);
 
-    let read_servers = |sel_str: &str, into: &mut Vec<Srv>| {
-        for el in document.select(&sel(sel_str)) {
-            let hash = el
-                .attr("data-hash")
-                .filter(|s| !s.is_empty())
-                .map(String::from);
-            let server_id = el
-                .attr("data-server-id")
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .or_else(|| el.attr("data-id").filter(|s| !s.is_empty()).map(String::from));
-            let name = el
-                .attr("data-server-name")
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .unwrap_or_else(|| el.text().collect::<String>().trim().to_string());
-            if hash.is_some() || server_id.is_some() {
-                into.push(Srv {
-                    name,
-                    hash,
-                    server_id,
-                });
+        let read_servers = |sel_str: &str, into: &mut Vec<Srv>| {
+            for el in document.select(&sel(sel_str)) {
+                let hash = el
+                    .attr("data-hash")
+                    .filter(|s| !s.is_empty())
+                    .map(String::from);
+                let server_id = el
+                    .attr("data-server-id")
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .or_else(|| {
+                        el.attr("data-id")
+                            .filter(|s| !s.is_empty())
+                            .map(String::from)
+                    });
+                let name = el
+                    .attr("data-server-name")
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .unwrap_or_else(|| el.text().collect::<String>().trim().to_string());
+                if hash.is_some() || server_id.is_some() {
+                    into.push(Srv {
+                        name,
+                        hash,
+                        server_id,
+                    });
+                }
             }
+        };
+
+        let mut typed: Vec<Srv> = Vec::new();
+        // Whether the audio variant was actually verified for this mode: a typed
+        // .server-item[data-type=...] match or a mode-keyed structured entry proves
+        // it; the untyped fallback proves nothing and must not claim dubCapable.
+        let mut verified = false;
+        read_servers(&format!(".server-item[data-type=\"{}\"]", mode), &mut typed);
+        if !typed.is_empty() {
+            verified = true;
         }
-    };
 
-    let mut typed: Vec<Srv> = Vec::new();
-    // Whether the audio variant was actually verified for this mode: a typed
-    // .server-item[data-type=...] match or a mode-keyed structured entry proves
-    // it; the untyped fallback proves nothing and must not claim dubCapable.
-    let mut verified = false;
-    read_servers(&format!(".server-item[data-type=\"{}\"]", mode), &mut typed);
-    if !typed.is_empty() {
-        verified = true;
-    }
-
-    if typed.is_empty() {
-        // Only fall back to untyped servers when the payload carries no type
-        // information at all — never silently hand back the other audio variant.
-        let has_typed_servers = document.select(&sel(".server-item[data-type]")).next().is_some();
-        if !has_typed_servers {
-            read_servers(".server-item", &mut typed);
-            if typed.is_empty() {
-                // Mode-aware: the mode key proves the variant.
-                let structured = payload
-                    .get("result")
-                    .and_then(|r| r.get(mode))
-                    .filter(|v| !v.is_null())
-                    .or_else(|| payload.get(mode).filter(|v| !v.is_null()))
-                    .and_then(|v| v.as_array());
-                if let Some(arr) = structured {
-                    for s in arr {
-                        if s.is_null() {
-                            continue;
+        if typed.is_empty() {
+            // Only fall back to untyped servers when the payload carries no type
+            // information at all — never silently hand back the other audio variant.
+            let has_typed_servers = document
+                .select(&sel(".server-item[data-type]"))
+                .next()
+                .is_some();
+            if !has_typed_servers {
+                read_servers(".server-item", &mut typed);
+                if typed.is_empty() {
+                    // Mode-aware: the mode key proves the variant.
+                    let structured = payload
+                        .get("result")
+                        .and_then(|r| r.get(mode))
+                        .filter(|v| !v.is_null())
+                        .or_else(|| payload.get(mode).filter(|v| !v.is_null()))
+                        .and_then(|v| v.as_array());
+                    if let Some(arr) = structured {
+                        for s in arr {
+                            if s.is_null() {
+                                continue;
+                            }
+                            let server_id =
+                                s.get("serverId").and_then(|v| v.as_str()).map(String::from);
+                            if typed.iter().any(|x| x.server_id == server_id) {
+                                continue;
+                            }
+                            typed.push(Srv {
+                                name: s
+                                    .get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                hash: s.get("hash").and_then(|v| v.as_str()).map(String::from),
+                                server_id,
+                            });
                         }
-                        let server_id =
-                            s.get("serverId").and_then(|v| v.as_str()).map(String::from);
-                        if typed.iter().any(|x| x.server_id == server_id) {
-                            continue;
-                        }
-                        typed.push(Srv {
-                            name: s
-                                .get("name")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            hash: s.get("hash").and_then(|v| v.as_str()).map(String::from),
-                            server_id,
-                        });
+                    }
+                    if !typed.is_empty() {
+                        verified = true;
                     }
                 }
-                if !typed.is_empty() {
-                    verified = true;
-                }
+                // else: plain untyped .server-item fallback — verified stays false
             }
-            // else: plain untyped .server-item fallback — verified stays false
-        }
         }
         (typed, verified)
     };
@@ -406,8 +413,8 @@ async fn get_embed_url(
         };
         // 200 is not enough: taken-down embeds answer 200 with an "Error Code:"
         // body, which used to be handed to the player as alive.
-        let error_page = page.to_ascii_lowercase().contains("<title>error")
-            || page.contains("Error Code:");
+        let error_page =
+            page.to_ascii_lowercase().contains("<title>error") || page.contains("Error Code:");
         if status < 400 && !error_page {
             // Upgrade the embed to a direct stream when the player page
             // exposes one; the embed stays as the caller's fallback either way.
@@ -461,12 +468,7 @@ pub async fn get_aniwatch_embed(
     ep: &str,
     mode: &str,
 ) -> Result<Option<Value>, String> {
-    let key = format!(
-        "aniwatch|{}|{}|{}",
-        urlencoding::encode(title),
-        ep,
-        mode
-    );
+    let key = format!("aniwatch|{}|{}|{}", urlencoding::encode(title), ep, mode);
     if let Some(cached) = cache_get(&key) {
         return Ok(Some(cached));
     }
@@ -500,10 +502,7 @@ pub async fn get_aniwatch_embed(
             }
         }
         if candidates.is_empty() {
-            last_error = Some(format!(
-                "\"{}\" not found on Aniwatch ({})",
-                title, base
-            ));
+            last_error = Some(format!("\"{}\" not found on Aniwatch ({})", title, base));
             continue;
         }
 
@@ -549,11 +548,9 @@ pub async fn get_aniwatch_embed(
                 cache_set(key, result.clone());
                 return Ok(Some(result));
             }
-            last_error = Some(
-                candidate_error.unwrap_or_else(|| {
-                    format!("No {} server for \"{}\" ep {}", mode, candidate.title, ep)
-                }),
-            );
+            last_error = Some(candidate_error.unwrap_or_else(|| {
+                format!("No {} server for \"{}\" ep {}", mode, candidate.title, ep)
+            }));
             // Exact show matched but has no server for this mode: a lower-ranked
             // hit would be a different show — never hand that back.
             if is_exact {

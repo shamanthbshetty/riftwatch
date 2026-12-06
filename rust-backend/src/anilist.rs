@@ -39,8 +39,12 @@ fn memo_path() -> Option<std::path::PathBuf> {
 /// instead of re-fetching everything and getting rate-limited (429).
 pub fn memo_load() {
     let Some(path) = memo_path() else { return };
-    let Ok(bytes) = std::fs::read(&path) else { return };
-    let Ok(map) = serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes) else { return };
+    let Ok(bytes) = std::fs::read(&path) else {
+        return;
+    };
+    let Ok(map) = serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes) else {
+        return;
+    };
     let now = Instant::now();
     let mut store = MEMO.lock().unwrap();
     for (key, val) in map {
@@ -65,11 +69,16 @@ fn memo_persist(store: &HashMap<String, (Instant, Value)>) {
     let mut map = serde_json::Map::new();
     for (k, (ts, v)) in store {
         let age = ts.elapsed().as_secs();
-        map.insert(k.clone(), json!({ "t": now_secs.saturating_sub(age), "v": v }));
+        map.insert(
+            k.clone(),
+            json!({ "t": now_secs.saturating_sub(age), "v": v }),
+        );
     }
     let bytes = serde_json::to_vec(&Value::Object(map)).unwrap_or_default();
     // Never block a request on disk I/O.
-    tokio::task::spawn_blocking(move || { let _ = std::fs::write(path, bytes); });
+    tokio::task::spawn_blocking(move || {
+        let _ = std::fs::write(path, bytes);
+    });
 }
 
 pub fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
@@ -83,7 +92,11 @@ pub fn memo_get(key: &str, ttl: Duration) -> Option<Value> {
 pub fn memo_set(key: &str, value: Value) {
     let mut store = MEMO.lock().unwrap();
     if store.len() >= MEMO_MAX {
-        if let Some(oldest) = store.iter().min_by_key(|(_, v)| v.0).map(|(k, _)| k.clone()) {
+        if let Some(oldest) = store
+            .iter()
+            .min_by_key(|(_, v)| v.0)
+            .map(|(k, _)| k.clone())
+        {
             store.remove(&oldest);
         }
     }
@@ -186,7 +199,11 @@ pub async fn anilist_post(
     Err(last_err)
 }
 
-async fn kitsu_get(client: &reqwest::Client, url: &str, timeout: Duration) -> Result<Value, String> {
+async fn kitsu_get(
+    client: &reqwest::Client,
+    url: &str,
+    timeout: Duration,
+) -> Result<Value, String> {
     let res = client
         .get(url)
         .header("Accept", "application/vnd.api+json")
@@ -218,7 +235,10 @@ pub async fn search_ani_list(client: &reqwest::Client, query: &str) -> Result<Ve
         Duration::from_secs(4),
     )
     .await?;
-    let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+    let media = j["data"]["Page"]["media"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let out: Vec<Value> = media.iter().map(search_row).collect();
     memo_set(&key, Value::Array(out.clone()));
     Ok(out)
@@ -227,7 +247,10 @@ pub async fn search_ani_list(client: &reqwest::Client, query: &str) -> Result<Ve
 fn search_row(m: &Value) -> Value {
     let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
     let mut o = Map::new();
-    o.insert("_id".into(), json!(m["id"].as_i64().unwrap_or(0).to_string()));
+    o.insert(
+        "_id".into(),
+        json!(m["id"].as_i64().unwrap_or(0).to_string()),
+    );
     o.insert(
         "name".into(),
         json!(english.unwrap_or(m["title"]["romaji"].as_str().unwrap_or(""))),
@@ -312,7 +335,10 @@ async fn fetch_relations(client: &reqwest::Client, vars: Value) -> Result<Vec<Va
     if media.is_null() {
         return Err("AniList: media not found".into());
     }
-    let edges = media["relations"]["edges"].as_array().cloned().unwrap_or_default();
+    let edges = media["relations"]["edges"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let mut out: Vec<Value> = edges
         .iter()
         .filter(|e| {
@@ -580,7 +606,10 @@ pub async fn get_ani_recommendations(
             break;
         }
     }
-    let seed_genres: Vec<Value> = j["data"]["Media"]["genres"].as_array().cloned().unwrap_or_default();
+    let seed_genres: Vec<Value> = j["data"]["Media"]["genres"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     Ok(json!({ "results": out, "seedGenres": seed_genres }))
 }
 
@@ -652,8 +681,13 @@ pub async fn episode_airing_at(
     let nodes = match memo_get(&memo_key, HOUR) {
         Some(v) => v,
         None => {
-            let j = anilist_post(client, EP_AIR_QUERY, &json!({ "idMal": id }), Duration::from_secs(8))
-                .await?;
+            let j = anilist_post(
+                client,
+                EP_AIR_QUERY,
+                &json!({ "idMal": id }),
+                Duration::from_secs(8),
+            )
+            .await?;
             let nodes = j["data"]["Media"]["airingSchedule"]["nodes"].clone();
             if !nodes.is_array() {
                 return Ok(None);
@@ -768,11 +802,17 @@ async fn kitsu_episode_titles(
         for r in results {
             let j = match r {
                 Ok(j) => j,
-                Err(_) => { any_short = true; continue; }
+                Err(_) => {
+                    any_short = true;
+                    continue;
+                }
             };
             let data = match j["data"].as_array() {
                 Some(d) => d,
-                None => { any_short = true; continue; }
+                None => {
+                    any_short = true;
+                    continue;
+                }
             };
             if data.is_empty() {
                 any_short = true;
@@ -847,7 +887,10 @@ pub async fn ani_streaming_episode_titles(
     if let Some(eps) = media["streamingEpisodes"].as_array() {
         for ep in eps {
             let num = ep["episode"].as_i64();
-            let name = ep["title"].as_str().map(str::trim).filter(|s| !s.is_empty());
+            let name = ep["title"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
             if let (Some(n), Some(name)) = (num, name) {
                 out.entry(n.to_string()).or_insert(json!(name));
             }
@@ -938,7 +981,10 @@ fn cover_url(m: &Value) -> String {
 fn map_ani_media(m: &Value) -> Value {
     let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
     let mut o = Map::new();
-    o.insert("_id".into(), json!(m["id"].as_i64().unwrap_or(0).to_string()));
+    o.insert(
+        "_id".into(),
+        json!(m["id"].as_i64().unwrap_or(0).to_string()),
+    );
     o.insert(
         "name".into(),
         json!(english.unwrap_or(m["title"]["romaji"].as_str().unwrap_or(""))),
@@ -983,7 +1029,10 @@ fn map_kitsu_media(d: &Value) -> Value {
         .or_else(|| a["canonicalTitle"].as_str())
         .unwrap_or("");
     let mut o = Map::new();
-    o.insert("_id".into(), json!(format!("kitsu-{}", d["id"].as_str().unwrap_or(""))));
+    o.insert(
+        "_id".into(),
+        json!(format!("kitsu-{}", d["id"].as_str().unwrap_or(""))),
+    );
     o.insert("name".into(), json!(name));
     if let Some(en) = en {
         o.insert("englishName".into(), json!(en));
@@ -1020,7 +1069,10 @@ async fn ani_trending_popular(client: &reqwest::Client, sort: &str) -> Result<Ve
         Duration::from_secs(8),
     )
     .await?;
-    let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+    let media = j["data"]["Page"]["media"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     Ok(media.iter().map(map_ani_media).collect())
 }
 
@@ -1092,9 +1144,19 @@ pub async fn get_ani_top_rated(client: &reqwest::Client) -> Result<Vec<Value>, S
             return Ok(arr.clone());
         }
     }
-    match anilist_post(client, TOP_RATED_QUERY, &Value::Null, Duration::from_secs(8)).await {
+    match anilist_post(
+        client,
+        TOP_RATED_QUERY,
+        &Value::Null,
+        Duration::from_secs(8),
+    )
+    .await
+    {
         Ok(j) => {
-            let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+            let media = j["data"]["Page"]["media"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             let out: Vec<Value> = media.iter().map(top_row).collect();
             memo_set("ani:top", Value::Array(out.clone()));
             Ok(out)
@@ -1114,15 +1176,38 @@ const BROWSE_SEASONS: &[&str] = &["WINTER", "SPRING", "SUMMER", "FALL"];
 const BROWSE_FORMATS: &[&str] = &[
     "TV", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC", "MANGA", "NOVEL", "ONE_SHOT",
 ];
-const BROWSE_STATUSES: &[&str] = &["FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS"];
+const BROWSE_STATUSES: &[&str] = &[
+    "FINISHED",
+    "RELEASING",
+    "NOT_YET_RELEASED",
+    "CANCELLED",
+    "HIATUS",
+];
 const BROWSE_SOURCES: &[&str] = &[
-    "ORIGINAL", "MANGA", "LIGHT_NOVEL", "VISUAL_NOVEL", "VIDEO_GAME", "OTHER", "NOVEL",
-    "DOUJINSHI", "ANIME", "WEB_NOVEL", "LIVE_ACTION", "GAME", "COMIC", "MULTIMEDIA_PROJECT",
+    "ORIGINAL",
+    "MANGA",
+    "LIGHT_NOVEL",
+    "VISUAL_NOVEL",
+    "VIDEO_GAME",
+    "OTHER",
+    "NOVEL",
+    "DOUJINSHI",
+    "ANIME",
+    "WEB_NOVEL",
+    "LIVE_ACTION",
+    "GAME",
+    "COMIC",
+    "MULTIMEDIA_PROJECT",
     "PICTURE_BOOK",
 ];
 const BROWSE_SORTS: &[&str] = &[
-    "TRENDING_DESC", "POPULARITY_DESC", "SCORE_DESC", "START_DATE_DESC", "TITLE_ROMAJI",
-    "EPISODES_DESC", "FAVOURITES_DESC",
+    "TRENDING_DESC",
+    "POPULARITY_DESC",
+    "SCORE_DESC",
+    "START_DATE_DESC",
+    "TITLE_ROMAJI",
+    "EPISODES_DESC",
+    "FAVOURITES_DESC",
 ];
 
 fn enum_value(raw: &str, allowed: &[&str]) -> Option<String> {
@@ -1163,7 +1248,8 @@ fn browse_strings(v: &Value, max: usize) -> Vec<String> {
 }
 
 fn browse_int(v: &Value) -> Option<i64> {
-    v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+    v.as_i64()
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
 }
 
 /// Filtered AniList catalogue. Enum names are validated against AniList's
@@ -1227,7 +1313,8 @@ pub async fn browse_anime(
         args.push("episodes_lesser: $episodesMax".into());
         vars.insert("episodesMax".into(), json!(v.saturating_add(1)));
     }
-    let sort = enum_from(&filters["sort"], BROWSE_SORTS).unwrap_or_else(|| "POPULARITY_DESC".into());
+    let sort =
+        enum_from(&filters["sort"], BROWSE_SORTS).unwrap_or_else(|| "POPULARITY_DESC".into());
     args.push(format!("sort: [{}]", sort));
 
     let query = format!(
@@ -1236,8 +1323,17 @@ pub async fn browse_anime(
         args.join(", ")
     );
 
-    let j = anilist_post(client, &query, &Value::Object(vars), Duration::from_secs(10)).await?;
-    let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+    let j = anilist_post(
+        client,
+        &query,
+        &Value::Object(vars),
+        Duration::from_secs(10),
+    )
+    .await?;
+    let media = j["data"]["Page"]["media"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let items = media
         .iter()
         .filter(|m| m["format"].as_str() != Some("TV_SHORT"))
@@ -1250,12 +1346,17 @@ pub async fn browse_anime(
                 o.insert("episodes".into(), m["episodes"].clone());
                 o.insert("seasonYear".into(), m["seasonYear"].clone());
                 o.insert("duration".into(), m["duration"].clone());
-                o.insert("year".into(), json!(m["startDate"]["year"].as_i64().unwrap_or(0)));
+                o.insert(
+                    "year".into(),
+                    json!(m["startDate"]["year"].as_i64().unwrap_or(0)),
+                );
             }
             row
         })
         .collect();
-    let has_more = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+    let has_more = j["data"]["Page"]["pageInfo"]["hasNextPage"]
+        .as_bool()
+        .unwrap_or(false);
     Ok((items, has_more))
 }
 
@@ -1278,9 +1379,14 @@ pub async fn upcoming_media(client: &reqwest::Client, start: i64, end: i64) -> V
             Ok(j) => j,
             Err(_) => break,
         };
-        let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+        let media = j["data"]["Page"]["media"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         out.extend(media);
-        let more = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+        let more = j["data"]["Page"]["pageInfo"]["hasNextPage"]
+            .as_bool()
+            .unwrap_or(false);
         if !more {
             break;
         }
@@ -1299,9 +1405,19 @@ pub async fn get_ani_hidden_gems(client: &reqwest::Client) -> Result<Vec<Value>,
             return Ok(arr.clone());
         }
     }
-    match anilist_post(client, HIDDEN_GEMS_QUERY, &Value::Null, Duration::from_secs(8)).await {
+    match anilist_post(
+        client,
+        HIDDEN_GEMS_QUERY,
+        &Value::Null,
+        Duration::from_secs(8),
+    )
+    .await
+    {
         Ok(j) => {
-            let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+            let media = j["data"]["Page"]["media"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             let out: Vec<Value> = media
                 .iter()
                 .map(|a| {
@@ -1327,7 +1443,10 @@ const SPOTLIGHT_QUERY: &str = "query { Page(page: 1, perPage: 10) { media(status
 fn spotlight_row(m: &Value) -> Value {
     let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
     let mut o = Map::new();
-    o.insert("_id".into(), json!(m["id"].as_i64().unwrap_or(0).to_string()));
+    o.insert(
+        "_id".into(),
+        json!(m["id"].as_i64().unwrap_or(0).to_string()),
+    );
     o.insert(
         "name".into(),
         json!(english.unwrap_or(m["title"]["romaji"].as_str().unwrap_or(""))),
@@ -1364,10 +1483,14 @@ fn kitsu_spotlight_row(d: &Value) -> Value {
     let a = &d["attributes"];
     let en = a["titles"]["en"].as_str().filter(|s| !s.is_empty());
     let mut o = Map::new();
-    o.insert("_id".into(), json!(format!("kitsu-{}", d["id"].as_str().unwrap_or(""))));
+    o.insert(
+        "_id".into(),
+        json!(format!("kitsu-{}", d["id"].as_str().unwrap_or(""))),
+    );
     o.insert(
         "name".into(),
-        json!(en.or_else(|| a["titles"]["en_jp"].as_str().filter(|s| !s.is_empty()))
+        json!(en
+            .or_else(|| a["titles"]["en_jp"].as_str().filter(|s| !s.is_empty()))
             .or_else(|| a["canonicalTitle"].as_str())
             .unwrap_or("")),
     );
@@ -1398,9 +1521,19 @@ pub async fn get_ani_spotlight(client: &reqwest::Client) -> Result<Vec<Value>, S
             return Ok(arr.clone());
         }
     }
-    match anilist_post(client, SPOTLIGHT_QUERY, &Value::Null, Duration::from_secs(8)).await {
+    match anilist_post(
+        client,
+        SPOTLIGHT_QUERY,
+        &Value::Null,
+        Duration::from_secs(8),
+    )
+    .await
+    {
         Ok(j) => {
-            let media = j["data"]["Page"]["media"].as_array().cloned().unwrap_or_default();
+            let media = j["data"]["Page"]["media"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             let out: Vec<Value> = media.iter().map(spotlight_row).collect();
             memo_set("ani:spotlight:v3", Value::Array(out.clone()));
             Ok(out)
@@ -1459,7 +1592,9 @@ pub async fn fetch_airing_schedules(
                     .cloned(),
             );
         }
-        has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
+        has_next = j["data"]["Page"]["pageInfo"]["hasNextPage"]
+            .as_bool()
+            .unwrap_or(false);
         page += 1;
     }
     if all.is_empty() {

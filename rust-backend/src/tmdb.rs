@@ -34,13 +34,27 @@ pub async fn tmdb_fetch(
     path: &str,
     params: &[(&str, String)],
 ) -> Result<Value, String> {
-    let mut url = format!("{}{}?api_key={}", TMDB_BASE, path, urlencoding::encode(&key()));
+    let mut url = format!(
+        "{}{}?api_key={}",
+        TMDB_BASE,
+        path,
+        urlencoding::encode(&key())
+    );
     for (k, v) in params {
         url.push('&');
-        url.push_str(&format!("{}={}", urlencoding::encode(k), urlencoding::encode(v)));
+        url.push_str(&format!(
+            "{}={}",
+            urlencoding::encode(k),
+            urlencoding::encode(v)
+        ));
     }
     for attempt in 0..3u32 {
-        match client.get(&url).timeout(Duration::from_secs(10)).send().await {
+        match client
+            .get(&url)
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+        {
             Ok(res) if res.status().is_success() => match res.json::<Value>().await {
                 Ok(v) => return Ok(v),
                 Err(e) => {
@@ -138,14 +152,22 @@ pub async fn search(client: &reqwest::Client, query: &str, page: &str) -> Result
 }
 
 pub async fn popular(client: &reqwest::Client, typ: &str) -> Result<Value, String> {
-    let path = if typ == "tv" { "/tv/popular" } else { "/movie/popular" };
+    let path = if typ == "tv" {
+        "/tv/popular"
+    } else {
+        "/movie/popular"
+    };
     let data = tmdb_fetch(client, path, &[("page", "1".to_string())]).await?;
     let filtered = filter_released(results(&data));
     Ok(envelope_results(data, filtered))
 }
 
 pub async fn top_rated(client: &reqwest::Client, typ: &str) -> Result<Value, String> {
-    let path = if typ == "tv" { "/tv/top_rated" } else { "/movie/top_rated" };
+    let path = if typ == "tv" {
+        "/tv/top_rated"
+    } else {
+        "/movie/top_rated"
+    };
     let data = tmdb_fetch(client, path, &[("page", "1".to_string())]).await?;
     let filtered = filter_released(results(&data));
     Ok(envelope_results(data, filtered))
@@ -370,7 +392,10 @@ pub async fn tv_total_episodes(client: &reqwest::Client, id: &str) -> Result<u64
             if s.get("season_number").and_then(|n| n.as_f64()) == Some(0.0) {
                 continue;
             }
-            total += s.get("episode_count").and_then(|n| n.as_f64()).unwrap_or(0.0);
+            total += s
+                .get("episode_count")
+                .and_then(|n| n.as_f64())
+                .unwrap_or(0.0);
         }
     }
     Ok(total as u64)
@@ -409,7 +434,10 @@ async fn tv_id_by_title(client: &reqwest::Client, title: &str) -> Option<u64> {
     let data = tmdb_fetch(
         client,
         "/search/tv",
-        &[("query", t.to_string()), ("include_adult", "false".to_string())],
+        &[
+            ("query", t.to_string()),
+            ("include_adult", "false".to_string()),
+        ],
     )
     .await
     .ok()?;
@@ -484,11 +512,7 @@ pub async fn episode_titles(client: &reqwest::Client, title: &str) -> Result<Val
             None => continue,
         };
         for ep in eps {
-            let name = match ep["name"]
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
+            let name = match ep["name"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
                 Some(n) => n,
                 None => continue,
             };

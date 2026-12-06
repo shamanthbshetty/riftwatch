@@ -38,10 +38,7 @@ async function fetchDetails(tmdbId: number): Promise<TVDetails | null> {
   }
 }
 
-function mapAbsoluteEpisode(
-  seasons: TVDetails["seasons"],
-  absoluteEp: number,
-): { season: number; episode: number } {
+function mapAbsoluteEpisode(seasons: TVDetails["seasons"], absoluteEp: number): { season: number; episode: number } {
   let ep = absoluteEp;
   for (const s of (seasons ?? []).filter((x) => x.season_number > 0)) {
     if (ep <= s.episode_count) return { season: s.season_number, episode: ep };
@@ -61,9 +58,7 @@ export default function EpisodeNotifierMovies() {
   // with /watch/) — the old startsWith("/watch/") check never matched them,
   // so sweeps kept firing behind an actively playing show.
   const pathname = usePathname();
-  const paused =
-    pathname.startsWith("/watch/") ||
-    (pathname.startsWith("/movies/") && pathname.includes("/watch"));
+  const paused = pathname.startsWith("/watch/") || (pathname.startsWith("/movies/") && pathname.includes("/watch"));
 
   useEffect(() => {
     if (paused) return;
@@ -103,9 +98,10 @@ export default function EpisodeNotifierMovies() {
               const mapped = mapAbsoluteEpisode(details?.seasons, prev + 1);
               const season = valid(last?.season_number) ? Number(last!.season_number) : mapped.season;
               const episode = valid(last?.episode_number) ? Number(last!.episode_number) : mapped.episode;
-              const airDate = typeof last?.air_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(last!.air_date as string)
-                ? (last!.air_date as string)
-                : undefined;
+              const airDate =
+                typeof last?.air_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(last!.air_date as string)
+                  ? (last!.air_date as string)
+                  : undefined;
 
               addMovieNotification({
                 id: `tv-${item.id}-${total}`,
@@ -118,7 +114,9 @@ export default function EpisodeNotifierMovies() {
               });
             }
             setTVEpCache(item.id, total);
-          } catch { /* skip */ }
+          } catch {
+            /* skip */
+          }
           await new Promise((r) => setTimeout(r, 500));
         }
       } finally {

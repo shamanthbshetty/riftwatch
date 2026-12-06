@@ -29,11 +29,15 @@ export default function MoviesSection({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     cachedFetch<TrendingData>("/api/movies/trending")
-      .then((data) => { if (data) setTrending(data); })
+      .then((data) => {
+        if (data) setTrending(data);
+      })
       .catch(() => {})
       .finally(() => setTrendingLoading(false));
     cachedFetch<TopRatedData>("/api/movies/top-rated")
-      .then((data) => { if (data) setTopRated(data); })
+      .then((data) => {
+        if (data) setTopRated(data);
+      })
       .catch(() => {})
       .finally(() => setTopLoading(false));
   }, []);

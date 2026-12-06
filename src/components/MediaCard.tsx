@@ -65,7 +65,9 @@ export default function MediaCard({
               sizes={sizes}
               className="object-cover"
               unoptimized
-              onError={() => { if (image) setFailedImage(image); }}
+              onError={() => {
+                if (image) setFailedImage(image);
+              }}
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[radial-gradient(120%_80%_at_50%_20%,rgba(225,29,72,0.22),transparent_70%),linear-gradient(160deg,#16161e,#0e0e13)] p-4 text-center">

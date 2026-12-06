@@ -34,7 +34,12 @@ export const STATUS_MENU_CLASS =
 
 function CheckIcon() {
   return (
-    <svg className="w-3.5 h-3.5 ml-auto text-accent flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg
+      className="w-3.5 h-3.5 ml-auto text-accent flex-shrink-0"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
     </svg>
   );
@@ -125,9 +130,7 @@ export default function WatchlistStatusButton({
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [open]);
 
-  const size = compact
-    ? "px-3 py-1.5 rounded-lg text-xs font-medium"
-    : "px-4 py-2 rounded-lg text-sm font-medium";
+  const size = compact ? "px-3 py-1.5 rounded-lg text-xs font-medium" : "px-4 py-2 rounded-lg text-sm font-medium";
   const tracked = inList || historyStatus != null;
   const current = status ?? historyStatus ?? "watching";
 
@@ -164,7 +167,14 @@ export default function WatchlistStatusButton({
           <StatusMenuList
             current={tracked ? current : undefined}
             onPick={pick}
-            onRemove={inList ? () => { onRemove(); setOpen(false); } : undefined}
+            onRemove={
+              inList
+                ? () => {
+                    onRemove();
+                    setOpen(false);
+                  }
+                : undefined
+            }
           />
         </div>
       )}

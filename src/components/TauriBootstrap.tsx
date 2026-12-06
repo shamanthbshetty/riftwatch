@@ -23,7 +23,11 @@ if (typeof window !== "undefined") {
 
   // Keep rolling local snapshots (Rust keeps the newest five).
   const autoBackup = () => {
-    try { void invoke("save_auto_backup", { contents: exportData() }); } catch { /* ignore */ }
+    try {
+      void invoke("save_auto_backup", { contents: exportData() });
+    } catch {
+      /* ignore */
+    }
   };
   window.setInterval(autoBackup, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => {

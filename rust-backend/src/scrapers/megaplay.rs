@@ -19,14 +19,16 @@ const MEGA_ENC_KEY: &str = "i?LMTAx0Q6,:}50U";
 const MEGA_ENC_IV: &str = "W0;27ToaUpl_P%'c";
 
 static RE_DATA_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"data-id="(\d+)""#).unwrap());
-static RE_BASE_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"base_url:\s*'([^']+)'").unwrap());
+static RE_BASE_URL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"base_url:\s*'([^']+)'").unwrap());
 static RE_ABSOLUTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^https?://").unwrap());
 static RE_M3U8: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.m3u8(\?|$)").unwrap());
 static RE_VTT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.vtt(\?|$)").unwrap());
 static RE_TRACK_LANG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)track[_-]\d+[_-]([a-z]{2,3})").unwrap());
 static RE_SOURCE_MP4: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<source[^>]+src=["']([^"']+)["'][^>]*type=["']video/(?:mp4|webm|ogg)["']"#).unwrap()
+    Regex::new(r#"<source[^>]+src=["']([^"']+)["'][^>]*type=["']video/(?:mp4|webm|ogg)["']"#)
+        .unwrap()
 });
 static RE_VIDEO_MP4: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"<video[^>]+src=["']([^"']+\.(?:mp4|webm|ogg)(?:\?[^"']*)?)["']"#).unwrap()
@@ -51,10 +53,12 @@ pub async fn extract_player_sources(
     // actual player page.
     for _hop in 0..2 {
         if let Some(caps) = RE_DATA_ID.captures(&page) {
-            return Ok(match get_sources_result(client, &page, &page_url, &caps[1]).await {
-                Some(v) => vec![v],
-                None => vec![],
-            });
+            return Ok(
+                match get_sources_result(client, &page, &page_url, &caps[1]).await {
+                    Some(v) => vec![v],
+                    None => vec![],
+                },
+            );
         }
 
         // Direct-file players: a plain <source>/<video> that is Referer-gated,
@@ -81,7 +85,7 @@ pub async fn extract_player_sources(
                 .next()
                 .unwrap_or("");
             let file_token = file.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-if page_token.is_empty() || page_token != file_token {
+            if page_token.is_empty() || page_token != file_token {
                 // skip direct path; continue below
             } else if is_safe_url(&file).await {
                 let origin = match origin_of(&page_url) {
@@ -215,12 +219,7 @@ async fn get_sources_result(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("Subtitles");
             let code = RE_TRACK_LANG.captures(f).map(|c| c[1].to_string());
-            raw_tracks.push(RawTrack::new(
-                label,
-                f,
-                code,
-                Some(mp_origin.clone()),
-            ));
+            raw_tracks.push(RawTrack::new(label, f, code, Some(mp_origin.clone())));
         }
     }
     let subtitles = resolve_tracks(client, raw_tracks).await;
@@ -307,7 +306,11 @@ fn gf_mul(mut a: u8, mut b: u8) -> u8 {
         if b & 1 != 0 {
             r ^= a;
         }
-        a = if a & 0x80 != 0 { (a << 1) ^ 0x1b } else { a << 1 };
+        a = if a & 0x80 != 0 {
+            (a << 1) ^ 0x1b
+        } else {
+            a << 1
+        };
         b >>= 1;
     }
     r
@@ -327,7 +330,8 @@ fn build_tables() -> ([u8; 256], [u8; 256]) {
     let mut inv_sbox = [0u8; 256];
     for i in 0..256 {
         let s = inverses[i];
-        let aff = s ^ s.rotate_left(1) ^ s.rotate_left(2) ^ s.rotate_left(3) ^ s.rotate_left(4) ^ 0x63;
+        let aff =
+            s ^ s.rotate_left(1) ^ s.rotate_left(2) ^ s.rotate_left(3) ^ s.rotate_left(4) ^ 0x63;
         sbox[i] = aff;
         inv_sbox[aff as usize] = i as u8;
     }
@@ -346,7 +350,12 @@ fn expand_key(key: &[u8; 32]) -> [u8; 240] {
         let mut t = [w[bytes - 4], w[bytes - 3], w[bytes - 2], w[bytes - 1]];
         let word_idx = bytes / 4;
         if word_idx % 8 == 0 {
-            t = [sbox[t[1] as usize], sbox[t[2] as usize], sbox[t[3] as usize], sbox[t[0] as usize]];
+            t = [
+                sbox[t[1] as usize],
+                sbox[t[2] as usize],
+                sbox[t[3] as usize],
+                sbox[t[0] as usize],
+            ];
             t[0] ^= rcon;
             rcon = gf_mul(rcon, 2);
         } else if word_idx % 8 == 4 {

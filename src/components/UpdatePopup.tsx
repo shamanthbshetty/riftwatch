@@ -34,7 +34,9 @@ export default function UpdatePopup() {
   // "Check now", and a "Later" dismissal lasts for this session only.
   useEffect(() => {
     if (isUpdateDismissed()) return;
-    const t = setTimeout(() => { void checkForUpdate(); }, 2500);
+    const t = setTimeout(() => {
+      void checkForUpdate();
+    }, 2500);
     return () => clearTimeout(t);
   }, []);
 
@@ -46,9 +48,7 @@ export default function UpdatePopup() {
   // ---- installing --------------------------------------------------------
   if (status.kind === "installing") {
     const pct =
-      status.total && status.total > 0
-        ? Math.min(100, Math.round((status.downloaded / status.total) * 100))
-        : null;
+      status.total && status.total > 0 ? Math.min(100, Math.round((status.downloaded / status.total) * 100)) : null;
     return (
       <div
         className="pointer-events-none fixed bottom-6 left-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"

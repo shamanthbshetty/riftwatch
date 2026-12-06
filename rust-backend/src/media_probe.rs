@@ -127,12 +127,11 @@ pub async fn probe_proxy_url(client: &reqwest::Client, proxy_url: &str) -> Healt
         let Some(segment_line) = first_line(&variant) else {
             return Health::Unknown;
         };
-        let segment_url = match url::Url::parse(&segment_line)
-            .or_else(|_| variant_url.join(&segment_line))
-        {
-            Ok(u) => u,
-            Err(_) => return Health::Unknown,
-        };
+        let segment_url =
+            match url::Url::parse(&segment_line).or_else(|_| variant_url.join(&segment_line)) {
+                Ok(u) => u,
+                Err(_) => return Health::Unknown,
+            };
         let sres = match client
             .get(segment_url)
             .headers(headers.clone())

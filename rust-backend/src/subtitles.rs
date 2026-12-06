@@ -240,8 +240,7 @@ impl RawTrack {
 
     /// The BCP-47 tag for this track.
     pub fn srclang(&self) -> String {
-        detect_lang(self.code.as_deref(), &self.label)
-            .unwrap_or_else(|| UNKNOWN_LANG.to_string())
+        detect_lang(self.code.as_deref(), &self.label).unwrap_or_else(|| UNKNOWN_LANG.to_string())
     }
 }
 
@@ -329,8 +328,10 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
 
     kept.into_iter()
         .map(|(track, _, tag)| {
-            let mut proxy =
-                format!("/api/movies/subtitle-proxy?url={}", urlencoding::encode(&track.url));
+            let mut proxy = format!(
+                "/api/movies/subtitle-proxy?url={}",
+                urlencoding::encode(&track.url)
+            );
             if let Some(referer) = track.referer.as_deref().filter(|r| !r.is_empty()) {
                 proxy.push_str(&format!("&referer={}", urlencoding::encode(referer)));
             }
@@ -368,15 +369,9 @@ mod tests {
 
     #[test]
     fn code_beats_label() {
-        assert_eq!(
-            detect_lang(Some("eng"), "Forced").as_deref(),
-            Some("en")
-        );
+        assert_eq!(detect_lang(Some("eng"), "Forced").as_deref(), Some("en"));
         // Unknown code falls through to the label.
-        assert_eq!(
-            detect_lang(Some("xyz"), "Arabic").as_deref(),
-            Some("ar")
-        );
+        assert_eq!(detect_lang(Some("xyz"), "Arabic").as_deref(), Some("ar"));
         // Nothing known at all.
         assert_eq!(detect_lang(None, "Subtitles"), None);
     }
@@ -392,7 +387,9 @@ mod tests {
     fn cue_detection() {
         assert!(body_has_cues("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhi"));
         assert!(body_has_cues("1\n00:00:01,000 --> 00:00:02,000\nhi"));
-        assert!(body_has_cues("Dialogue: 0,0:00:01.00,0:00:02.00,,,0,0,,,hi"));
+        assert!(body_has_cues(
+            "Dialogue: 0,0:00:01.00,0:00:02.00,,,0,0,,,hi"
+        ));
         assert!(!body_has_cues("WEBVTT\n\n"));
         assert!(!body_has_cues(""));
     }

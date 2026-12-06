@@ -64,13 +64,13 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <strong key={key} className="font-semibold text-foreground">
           {match[1]}
-        </strong>
+        </strong>,
       );
     } else {
       nodes.push(
         <code key={key} className="rounded bg-surface-hover px-1 py-0.5 text-[0.68rem] text-accent">
           {match[2]}
-        </code>
+        </code>,
       );
     }
     cursor = match.index + match[0].length;

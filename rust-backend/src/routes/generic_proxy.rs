@@ -78,7 +78,11 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
     let url = match url {
         Some(u) if !u.is_empty() => u,
         _ => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "url required" }))).into_response();
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "url required" })),
+            )
+                .into_response();
         }
     };
     if !is_safe_url(&url).await {
@@ -103,12 +107,18 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
         // Fixed message: upstream error strings can leak internal DNS/host details.
         Ok(Err(e)) => {
             tracing::error!("[api/proxy] {}", e);
-            return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "upstream fetch failed" })))
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "upstream fetch failed" })),
+            )
                 .into_response();
         }
         Err(_) => {
             tracing::error!("[api/proxy] upstream headers timed out");
-            return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "upstream fetch failed" })))
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "upstream fetch failed" })),
+            )
                 .into_response();
         }
     };
@@ -147,7 +157,10 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
         Ok(b) => b,
         Err(e) => {
             tracing::error!("[api/proxy] {}", e);
-            return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "upstream fetch failed" })))
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "upstream fetch failed" })),
+            )
                 .into_response();
         }
     };
@@ -157,7 +170,9 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
     if let Ok(v) = HeaderValue::from_str(&content_type) {
         resp.headers_mut().insert(reqwest::header::CONTENT_TYPE, v);
     }
-    resp.headers_mut()
-        .insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    resp.headers_mut().insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     resp
 }

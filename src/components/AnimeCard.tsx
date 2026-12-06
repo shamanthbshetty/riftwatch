@@ -37,7 +37,7 @@ export default function AnimeCard({
   className,
 }: AnimeCardProps) {
   const titleLang = useTitleLang();
-  const label = titleLang === "jp" ? (romajiName || title) : (englishName || title);
+  const label = titleLang === "jp" ? romajiName || title : englishName || title;
   const eps = Math.max(sub ?? 0, dub ?? 0);
   const upcoming = status === "NOT_YET_RELEASED";
   const meta: string[] = [];
@@ -46,7 +46,11 @@ export default function AnimeCard({
 
   return (
     <MediaCard
-      href={episode ? `/watch/${id}?ep=${episode}&mode=sub${title ? `&title=${encodeURIComponent(title)}` : ""}` : `/anime/${id}`}
+      href={
+        episode
+          ? `/watch/${id}?ep=${episode}&mode=sub${title ? `&title=${encodeURIComponent(title)}` : ""}`
+          : `/anime/${id}`
+      }
       title={label}
       image={thumbnail}
       score={upcoming ? null : score}

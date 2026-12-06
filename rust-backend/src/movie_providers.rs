@@ -43,7 +43,12 @@ async fn get_vidlink_stream(
     episode: Option<i64>,
 ) -> VidLink {
     let path = if media_type == "tv" {
-        format!("tv/{}/{}/{}", tmdb_id, season.unwrap_or(0), episode.unwrap_or(0))
+        format!(
+            "tv/{}/{}/{}",
+            tmdb_id,
+            season.unwrap_or(0),
+            episode.unwrap_or(0)
+        )
     } else {
         format!("movie/{}", tmdb_id)
     };
@@ -112,16 +117,17 @@ async fn get_vidlink_stream(
     }
     let subtitles = resolve_tracks(client, raw_tracks).await;
 
-    VidLink { stream_url, subtitles }
+    VidLink {
+        stream_url,
+        subtitles,
+    }
 }
 
 /// The key VidLink's own player bakes into its WASM. It is shipped to every
 /// browser, so it is a public client constant, not a user credential.
 const VIDLINK_PUBLIC_KEY: [u8; 32] = [
-    0xc7, 0x51, 0x36, 0xc5, 0x66, 0x8b, 0xbf, 0xe6,
-    0x5a, 0x7e, 0xca, 0xd4, 0x31, 0xa7, 0x45, 0xdb,
-    0x68, 0xb5, 0xf3, 0x81, 0x55, 0x5b, 0x38, 0xd8,
-    0xf6, 0xc6, 0x99, 0x44, 0x9c, 0xf1, 0x1f, 0xcd,
+    0xc7, 0x51, 0x36, 0xc5, 0x66, 0x8b, 0xbf, 0xe6, 0x5a, 0x7e, 0xca, 0xd4, 0x31, 0xa7, 0x45, 0xdb,
+    0x68, 0xb5, 0xf3, 0x81, 0x55, 0x5b, 0x38, 0xd8, 0xf6, 0xc6, 0x99, 0x44, 0x9c, 0xf1, 0x1f, 0xcd,
 ];
 
 /// Build the short-lived token VidLink's own player sends with its stream API
@@ -313,7 +319,12 @@ pub async fn get_movie_stream(
             source = "vidsrc".to_string();
         }
         let path = if media_type == "tv" {
-            format!("/embed/tv/{}/{}/{}", tmdb_id, season.unwrap_or(0), episode.unwrap_or(0))
+            format!(
+                "/embed/tv/{}/{}/{}",
+                tmdb_id,
+                season.unwrap_or(0),
+                episode.unwrap_or(0)
+            )
         } else {
             format!("/embed/movie/{}", tmdb_id)
         };

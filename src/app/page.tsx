@@ -25,8 +25,16 @@ const EMPTY_MOVIES: MovieResult[] = [];
 const PAGE = "mx-auto w-full page-gutter";
 const GRID = "grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5";
 const GENRES: Record<number, string> = {
-  28: "Action", 12: "Adventure", 35: "Comedy", 18: "Drama", 27: "Horror",
-  10749: "Romance", 878: "Sci-Fi", 16: "Animation", 53: "Thriller", 99: "Documentary",
+  28: "Action",
+  12: "Adventure",
+  35: "Comedy",
+  18: "Drama",
+  27: "Horror",
+  10749: "Romance",
+  878: "Sci-Fi",
+  16: "Animation",
+  53: "Thriller",
+  99: "Documentary",
 };
 
 function HomeContent() {
@@ -54,20 +62,23 @@ function HomeContent() {
   const movieLoading = Boolean(q) && movie?.q !== q;
 
   const shownAnime = useMemo(
-    () => animeResults.filter((item) => {
-      if (filters.status !== "all" && item.status !== filters.status) return false;
-      if (filters.dubOnly && !(item.availableEpisodes?.dub > 0)) return false;
-      return true;
-    }),
+    () =>
+      animeResults.filter((item) => {
+        if (filters.status !== "all" && item.status !== filters.status) return false;
+        if (filters.dubOnly && !(item.availableEpisodes?.dub > 0)) return false;
+        return true;
+      }),
     [animeResults, filters.status, filters.dubOnly],
   );
   const shownMovies = useMemo(
-    () => movieResults.filter((item) => {
-      if (filters.genre && !(item.genre_ids ?? []).includes(filters.genre)) return false;
-      if (filters.minScore && (item.vote_average ?? 0) < filters.minScore) return false;
-      if (filters.year !== "all" && !(item.release_date ?? item.first_air_date ?? "").startsWith(filters.year)) return false;
-      return true;
-    }),
+    () =>
+      movieResults.filter((item) => {
+        if (filters.genre && !(item.genre_ids ?? []).includes(filters.genre)) return false;
+        if (filters.minScore && (item.vote_average ?? 0) < filters.minScore) return false;
+        if (filters.year !== "all" && !(item.release_date ?? item.first_air_date ?? "").startsWith(filters.year))
+          return false;
+        return true;
+      }),
     [movieResults, filters.genre, filters.minScore, filters.year],
   );
   const availableYears = useMemo(() => {
@@ -85,13 +96,21 @@ function HomeContent() {
     if (isMovies) {
       fetch(`/api/movies/search?q=${encodeURIComponent(q)}`)
         .then((r) => r.json())
-        .then((data) => { if (!cancelled) setMovie({ q, results: data.results ?? [] }); })
-        .catch(() => { if (!cancelled) setMovie({ q, results: [] }); });
+        .then((data) => {
+          if (!cancelled) setMovie({ q, results: data.results ?? [] });
+        })
+        .catch(() => {
+          if (!cancelled) setMovie({ q, results: [] });
+        });
     } else {
       fetch(`/api/search?q=${encodeURIComponent(q)}`)
         .then((r) => r.json())
-        .then((data) => { if (!cancelled) setAnime({ q, results: Array.isArray(data) ? data : [] }); })
-        .catch(() => { if (!cancelled) setAnime({ q, results: [] }); });
+        .then((data) => {
+          if (!cancelled) setAnime({ q, results: Array.isArray(data) ? data : [] });
+        })
+        .catch(() => {
+          if (!cancelled) setAnime({ q, results: [] });
+        });
     }
     return () => {
       cancelled = true;
@@ -104,15 +123,35 @@ function HomeContent() {
       <div className="flex flex-wrap items-center gap-2">
         {isMovies ? (
           <>
-            <select className={selectClass} value={filters.genre} onChange={(e) => setFilters({ ...filters, genre: Number(e.target.value) })}>
+            <select
+              className={selectClass}
+              value={filters.genre}
+              onChange={(e) => setFilters({ ...filters, genre: Number(e.target.value) })}
+            >
               <option value={0}>All genres</option>
-              {Object.entries(GENRES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {Object.entries(GENRES).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
-            <select className={selectClass} value={filters.year} onChange={(e) => setFilters({ ...filters, year: e.target.value })}>
+            <select
+              className={selectClass}
+              value={filters.year}
+              onChange={(e) => setFilters({ ...filters, year: e.target.value })}
+            >
               <option value="all">All years</option>
-              {availableYears.map((year) => <option key={year} value={year}>{year}</option>)}
+              {availableYears.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
             </select>
-            <select className={selectClass} value={filters.minScore} onChange={(e) => setFilters({ ...filters, minScore: Number(e.target.value) })}>
+            <select
+              className={selectClass}
+              value={filters.minScore}
+              onChange={(e) => setFilters({ ...filters, minScore: Number(e.target.value) })}
+            >
               <option value={0}>Any score</option>
               <option value={7}>7+</option>
               <option value={8}>8+</option>
@@ -120,21 +159,27 @@ function HomeContent() {
           </>
         ) : (
           <>
-            <select className={selectClass} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+            <select
+              className={selectClass}
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+            >
               <option value="all">Any status</option>
               <option value="RELEASING">Releasing</option>
               <option value="FINISHED">Finished</option>
               <option value="NOT_YET_RELEASED">Upcoming</option>
             </select>
             <label className="flex items-center gap-1.5 text-xs text-text-muted">
-              <input type="checkbox" checked={filters.dubOnly} onChange={(e) => setFilters({ ...filters, dubOnly: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={filters.dubOnly}
+                onChange={(e) => setFilters({ ...filters, dubOnly: e.target.checked })}
+              />
               Dub available
             </label>
           </>
         )}
-        <span className="text-xs text-text-secondary">
-          {isMovies ? shownMovies.length : shownAnime.length} shown
-        </span>
+        <span className="text-xs text-text-secondary">{isMovies ? shownMovies.length : shownAnime.length} shown</span>
       </div>
     );
     if (isMovies) {
@@ -142,7 +187,9 @@ function HomeContent() {
         <div className={`${PAGE} page-top space-y-5 pb-10`}>
           <h1 className="text-xl font-semibold tracking-tight">
             {movieLoading ? "Searching…" : `Results for “${q}”`}
-            {!movieLoading && <span className="ml-2 text-sm font-normal text-text-secondary">{movieResults.length} titles</span>}
+            {!movieLoading && (
+              <span className="ml-2 text-sm font-normal text-text-secondary">{movieResults.length} titles</span>
+            )}
           </h1>
           {!movieLoading && filterBar}
           {movieLoading && <CardGridSkeleton />}
@@ -168,7 +215,9 @@ function HomeContent() {
       <div className={`${PAGE} page-top space-y-5 pb-10`}>
         <h1 className="text-xl font-semibold tracking-tight">
           {animeLoading ? "Searching…" : `Results for “${q}”`}
-          {!animeLoading && <span className="ml-2 text-sm font-normal text-text-secondary">{animeResults.length} titles</span>}
+          {!animeLoading && (
+            <span className="ml-2 text-sm font-normal text-text-secondary">{animeResults.length} titles</span>
+          )}
         </h1>
         {!animeLoading && filterBar}
         {animeLoading && <CardGridSkeleton />}
