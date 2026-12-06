@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VolumeX } from "lucide-react";
 
-import { getResumePos, saveResumePos } from "@/lib/storage";
 import { useResumePref } from "@/lib/useWatchlists";
 
 import { pickAutoCaption } from "./player/subtitles";
@@ -15,7 +14,9 @@ import type { VideoPlayerProps } from "./player/types";
 import UpNextCard from "./player/UpNextCard";
 import { useCaptionSync } from "./player/useCaptionSync";
 import { useHlsSource } from "./player/useHlsSource";
+import { useKeyboardShortcuts } from "./player/useKeyboardShortcuts";
 import { useScrubPreview } from "./player/useScrubPreview";
+import { useVideoEvents } from "./player/useVideoEvents";
 
 export default function VideoPlayer({
   src,
@@ -171,176 +172,32 @@ export default function VideoPlayer({
   });
 
   /* ------- video element event wiring ------- */
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-
-    const pushTime = () => {
-      if (!scrubRef.current) setCurrentTime(v.currentTime);
-      // Throttled resume-position save (every 5s) so a refresh/crash mid-episode
-      // still lets "Continue Watching" reopen at the right spot.
-      const key = storageKeyRef.current;
-      if (key) {
-        const now = Date.now();
-        if (now - lastSaveRef.current >= 5000) {
-          lastSaveRef.current = now;
-          saveResumePos(key, v.currentTime, v.duration);
-        }
-      }
-    };
-    const pushDur = () => {
-      if (Number.isFinite(v.duration)) {
-        setDuration(v.duration);
-        durationRef.current = v.duration;
-      }
-    };
-    const pushBuffered = () => {
-      if (!Number.isFinite(v.duration) || v.duration <= 0) return;
-      for (let i = v.buffered.length - 1; i >= 0; i--) {
-        if (v.buffered.start(i) <= v.currentTime) {
-          setBufferedEnd(v.buffered.end(i));
-          return;
-        }
-      }
-    };
-    const onPlay = () => {
-      setPlaying(true);
-    };
-    const onPause = () => {
-      setPlaying(false);
-      setControlsOn(true);
-      const key = storageKeyRef.current;
-      if (key) saveResumePos(key, v.currentTime, v.duration);
-    };
-    // Restore the saved position once per source, the first time metadata
-    // becomes available. Reset on src change so each episode seeks to its own
-    // saved spot.
-    const onLoadedMetaRestore = () => {
-      if (restoredRef.current) return;
-      const key = storageKeyRef.current;
-      if (!key || !resumePrefRef.current) {
-        restoredRef.current = true;
-        return;
-      }
-      const saved = getResumePos(key);
-      // Don't resume inside the last 30s — the credits would roll immediately.
-      const end = (v.duration || Infinity) - 30;
-      if (saved > 10 && Number.isFinite(saved) && saved < end) {
-        try {
-          v.currentTime = saved;
-        } catch {
-          /* ignore */
-        }
-      }
-      restoredRef.current = true;
-    };
-    const onWaiting = () => {
-      setBuffering(true);
-      clearStallTimer();
-      const v0 = videoRef.current;
-      if (!v0) return;
-      stallStartRef.current = { pos: v0.currentTime, attempts: 0 };
-      const tryRecover = () => {
-        const el = videoRef.current;
-        if (!el) return;
-        if (Math.abs(el.currentTime - stallStartRef.current.pos) >= 0.25) {
-          // Recovered on its own.
-          setBuffering(false);
-          clearStallTimer();
-          return;
-        }
-        stallStartRef.current.attempts++;
-        if (stallStartRef.current.attempts === 1) {
-          // One clean reconnect: reload the source and restore the position.
-          // The proxy resumes dead upstream connections itself, so this is a
-          // last resort for a connection that is dead end-to-end.
-          const saved = el.currentTime;
-          reloadingRef.current = true;
-          el.src = srcRef.current || el.src;
-          el.load();
-          const onCanPlay = () => {
-            el.removeEventListener("canplay", onCanPlay);
-            reloadingRef.current = false;
-            try {
-              el.currentTime = saved;
-            } catch {
-              /* ignore */
-            }
-            void el.play().catch(() => {});
-          };
-          el.addEventListener("canplay", onCanPlay);
-          setTimeout(() => {
-            reloadingRef.current = false;
-          }, 10000);
-          stallTimerRef.current = setTimeout(tryRecover, 8000);
-        } else {
-          // Still stuck — escalate to source failover so the watch page can
-          // hop to another server or re-fetch the stream.
-          clearStallTimer();
-          setShowError(true);
-          setBuffering(false);
-          onErrorRef.current?.();
-        }
-      };
-      stallTimerRef.current = setTimeout(tryRecover, 10000);
-    };
-    const onStalled = () => onWaiting();
-    const onReady = () => {
-      setBuffering(false);
-      clearStallTimer();
-    };
-    const onRate = () => setSpeed(v.playbackRate);
-    const onVol = () => {
-      setVolume(v.volume);
-      setMuted(v.muted);
-    };
-    const onPipEnter = () => setMenuOpen(false);
-
-    v.addEventListener("timeupdate", pushTime);
-    v.addEventListener("seeked", pushTime);
-    v.addEventListener("loadedmetadata", onLoadedMetaRestore);
-    v.addEventListener("durationchange", pushDur);
-    v.addEventListener("loadedmetadata", pushDur);
-    v.addEventListener("progress", pushBuffered);
-    v.addEventListener("play", onPlay);
-    v.addEventListener("pause", onPause);
-    v.addEventListener("waiting", onWaiting);
-    v.addEventListener("stalled", onStalled);
-    v.addEventListener("playing", onReady);
-    v.addEventListener("canplay", onReady);
-    v.addEventListener("seeked", onReady);
-    v.addEventListener("ratechange", onRate);
-    v.addEventListener("volumechange", onVol);
-    v.addEventListener("enterpictureinpicture", onPipEnter);
-
-    // Post-frame so mount-time pushes are not synchronous setStates in the
-    // effect body.
-    const raf = requestAnimationFrame(() => {
-      pushDur();
-      pushBuffered();
-    });
-
-    return () => {
-      cancelAnimationFrame(raf);
-      clearStallTimer();
-      v.removeEventListener("timeupdate", pushTime);
-      v.removeEventListener("seeked", pushTime);
-      v.removeEventListener("loadedmetadata", onLoadedMetaRestore);
-      v.removeEventListener("durationchange", pushDur);
-      v.removeEventListener("loadedmetadata", pushDur);
-      v.removeEventListener("progress", pushBuffered);
-      v.removeEventListener("play", onPlay);
-      v.removeEventListener("pause", onPause);
-      v.removeEventListener("waiting", onWaiting);
-      v.removeEventListener("stalled", onStalled);
-      v.removeEventListener("playing", onReady);
-      v.removeEventListener("canplay", onReady);
-      v.removeEventListener("seeked", onReady);
-      v.removeEventListener("ratechange", onRate);
-      v.removeEventListener("volumechange", onVol);
-      v.removeEventListener("enterpictureinpicture", onPipEnter);
-    };
-  }, [clearStallTimer]);
+  useVideoEvents({
+    videoRef,
+    scrubRef,
+    storageKeyRef,
+    lastSaveRef,
+    resumePrefRef,
+    restoredRef,
+    stallStartRef,
+    stallTimerRef,
+    reloadingRef,
+    srcRef,
+    durationRef,
+    onErrorRef,
+    clearStallTimer,
+    setCurrentTime,
+    setDuration,
+    setBufferedEnd,
+    setPlaying,
+    setControlsOn,
+    setBuffering,
+    setShowError,
+    setSpeed,
+    setVolume,
+    setMuted,
+    setMenuOpen,
+  });
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
     document.addEventListener("fullscreenchange", onFsChange);
@@ -449,80 +306,18 @@ export default function VideoPlayer({
   }, [playing, menuOpen]);
 
   /* ------- global keyboard shortcuts ------- */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      )
-        return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      const v = videoRef.current;
-      const key = e.key.toLowerCase();
-      if (!v) return;
-
-      switch (key) {
-        case " ":
-        case "k":
-          e.preventDefault();
-          togglePlay();
-          break;
-        case "arrowleft":
-          e.preventDefault();
-          skip(-5);
-          break;
-        case "arrowright":
-          e.preventDefault();
-          skip(5);
-          break;
-        case "j":
-          skip(-10);
-          break;
-        case "l":
-          skip(10);
-          break;
-        case "arrowup":
-          e.preventDefault();
-          v.volume = Math.min(1, v.volume + 0.1);
-          v.muted = false;
-          break;
-        case "arrowdown":
-          e.preventDefault();
-          v.volume = Math.max(0, v.volume - 0.1);
-          break;
-        case "m": {
-          v.muted = !v.muted;
-          break;
-        }
-        case "f":
-          void toggleFullscreen();
-          break;
-        case "n":
-          onNext?.();
-          break;
-        case "p":
-          onPrevious?.();
-          break;
-        case "escape": {
-          if (menuOpenRef.current) setMenuOpen(false);
-          break;
-        }
-        default:
-          if (/^[0-9]$/.test(key)) {
-            const d = durationRef.current;
-            if (d > 0) seekTo((d * Number(key)) / 10);
-          }
-          break;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay, skip, seekTo, toggleFullscreen, onNext, onPrevious]);
+  useKeyboardShortcuts({
+    videoRef,
+    menuOpenRef,
+    durationRef,
+    togglePlay,
+    skip,
+    seekTo,
+    toggleFullscreen,
+    onNext,
+    onPrevious,
+    setMenuOpen,
+  });
 
   /* ------- progress bar scrubbing ------- */
   const onBarPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
