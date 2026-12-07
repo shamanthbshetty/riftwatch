@@ -10,7 +10,7 @@ import IframePlayer from "@/components/IframePlayer";
 import SubDubToggle from "@/components/SubDubToggle";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
 import EpisodeGrid from "@/components/watch/EpisodeGrid";
-import { preferredSourceIndex, SOURCE_PREF_KEY } from "@/components/watch/source-pref";
+import { rememberSource, resolveSourceIndex } from "@/components/watch/source-pref";
 import { useShowInfo, EP_NOT_FOUND } from "@/components/watch/use-show-info";
 import { useSkipIntervals } from "@/components/watch/use-skip-intervals";
 import type { Source } from "@/components/watch/types";
@@ -128,6 +128,9 @@ function WatchContent() {
   // showInfo.name: when metadata lands late that would change the key, blank the
   // player and refire the fetch (double fetch + playback restart).
   const streamKey = `${id}|${ep}|${mode}|${retryKey}`;
+  // Same request without the retry counter: identifies the episode/mode a
+  // provider choice belongs to.
+  const episodeKey = `${id}|${ep}|${mode}`;
 
   // Skip intro/outro data from AniSkip (crowd-sourced OP/ED timings), keyed by
   // MAL id + episode number. Best-effort: a miss just means no skip buttons.
@@ -144,6 +147,11 @@ function WatchContent() {
     loadError: string;
   } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  // Name of the server that is playing right now, plus the episode it belongs
+  // to. A re-resolve of the SAME episode keeps it (when it is still offered)
+  // instead of jumping to another provider; a new episode goes back to the
+  // provider the user picked.
+  const currentSourceRef = useRef({ name: "", episodeKey: "" });
 
   const currentStream = stream?.key === streamKey ? stream : null;
   const sources = currentStream?.sources ?? EMPTY_SOURCES;
@@ -206,10 +214,13 @@ function WatchContent() {
           });
           return;
         }
+        // Keep the provider that is playing this very episode when it is
+        // still offered; otherwise fall back to the remembered preference.
+        const keepName = currentSourceRef.current.episodeKey === episodeKey ? currentSourceRef.current.name : "";
         setStream({
           key: streamKey,
           sources: data.sourceUrls,
-          selection: preferredSourceIndex(data.sourceUrls),
+          selection: resolveSourceIndex(data.sourceUrls, keepName),
           loadError: "",
         });
       })
@@ -221,7 +232,7 @@ function WatchContent() {
     };
     // showInfo?.name intentionally excluded: title is a fallback only, and
     // letting it retrigger the effect caused a double fetch mid-playback.
-  }, [id, ep, mode, retryKey, streamKey, setEpError]);
+  }, [id, ep, mode, retryKey, streamKey, episodeKey, setEpError]);
 
   // Resolve the chosen source into a playable URL.
   const streamUrl = useMemo(() => {
@@ -280,6 +291,8 @@ function WatchContent() {
     if (!prev || prev.key !== streamKey) return;
     const next = prev.selection + 1;
     if (next < prev.sources.length) {
+      const source = prev.sources[next];
+      currentSourceRef.current = { name: source?.sourceName ?? "", episodeKey };
       streamMirrorRef.current = { ...prev, selection: next };
       setStream(streamMirrorRef.current);
       setFailedKey(null);
@@ -298,16 +311,13 @@ function WatchContent() {
         setFailedKey(streamKey);
       }
     }
-  }, [streamKey]);
+  }, [streamKey, episodeKey]);
 
   function selectSource(index: number) {
     const name = sources[index]?.sourceName;
     if (name) {
-      try {
-        localStorage.setItem(SOURCE_PREF_KEY, name);
-      } catch {
-        /* ignore */
-      }
+      currentSourceRef.current = { name, episodeKey };
+      rememberSource(name, index);
     }
     setStream((prev) => (prev && prev.key === streamKey ? { ...prev, selection: index } : prev));
     setFailedKey(null);

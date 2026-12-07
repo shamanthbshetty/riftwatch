@@ -154,7 +154,7 @@ export default function VideoPlayer({
   });
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */
-  const { levels, levelPicked, activeLevel, pickLevel } = useHlsSource({
+  const { levels, levelPicked, activeLevel, pickLevel, recoverRef } = useHlsSource({
     videoRef,
     src,
     subtitlesKey,
@@ -182,6 +182,7 @@ export default function VideoPlayer({
     stallStartRef,
     stallTimerRef,
     reloadingRef,
+    recoverRef,
     srcRef,
     durationRef,
     onErrorRef,

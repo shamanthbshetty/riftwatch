@@ -1,0 +1,137 @@
+// The stall ladder: what happens when playback stops for a long time.
+//
+// Regression guard for "it switched providers even though it was playing
+// properly": the recovery step must not reset `video.src` while hls.js owns
+// the element — that detaches the MediaSource, leaves the player dead and
+// ends in a pointless switch to another server.
+
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useVideoEvents } from "./useVideoEvents";
+
+beforeAll(() => {
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  HTMLMediaElement.prototype.pause = () => {};
+  HTMLMediaElement.prototype.load = () => {};
+});
+
+function setup(options: { paused?: boolean } = {}) {
+  const video = document.createElement("video");
+  video.src = "https://stream.test/master.m3u8";
+  // jsdom never plays anything, so the paused flag is set by hand.
+  Object.defineProperty(video, "paused", { value: options.paused ?? false, configurable: true });
+  document.body.appendChild(video);
+
+  const onError = vi.fn();
+  const recover = vi.fn();
+  const videoRef = { current: video } as React.RefObject<HTMLVideoElement | null>;
+  const stallStartRef = { current: { pos: 0, attempts: 0 } };
+  const stallTimerRef = { current: null as ReturnType<typeof setTimeout> | null };
+  const reloadingRef = { current: false };
+
+  renderHook(() =>
+    useVideoEvents({
+      videoRef,
+      scrubRef: { current: false },
+      storageKeyRef: { current: undefined },
+      lastSaveRef: { current: 0 },
+      resumePrefRef: { current: false },
+      restoredRef: { current: false },
+      stallStartRef,
+      stallTimerRef,
+      reloadingRef,
+      recoverRef: { current: recover },
+      srcRef: { current: "https://stream.test/master.m3u8" },
+      durationRef: { current: 0 },
+      onErrorRef: { current: onError },
+      clearStallTimer: () => {
+        if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+        stallTimerRef.current = null;
+      },
+      setCurrentTime: vi.fn(),
+      setDuration: vi.fn(),
+      setBufferedEnd: vi.fn(),
+      setPlaying: vi.fn(),
+      setControlsOn: vi.fn(),
+      setBuffering: vi.fn(),
+      setShowError: vi.fn(),
+      setSpeed: vi.fn(),
+      setVolume: vi.fn(),
+      setMuted: vi.fn(),
+      setMenuOpen: vi.fn(),
+    }),
+  );
+
+  return { video, onError, recover, reloadingRef };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+describe("useVideoEvents stall recovery", () => {
+  it("restarts the loader instead of resetting the element", () => {
+    const { video, recover, onError } = setup();
+
+    act(() => {
+      video.dispatchEvent(new Event("waiting"));
+      vi.advanceTimersByTime(10000);
+    });
+
+    expect(recover).toHaveBeenCalledTimes(1);
+    // The element still points at the same source — resetting it would kill
+    // the hls.js session.
+    expect(video.getAttribute("src")).toBe("https://stream.test/master.m3u8");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("escalates to a failover when the source stays dead", () => {
+    const { video, recover, onError } = setup();
+
+    act(() => {
+      video.dispatchEvent(new Event("waiting"));
+      vi.advanceTimersByTime(10000);
+    });
+    expect(recover).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not escalate when playback recovered on its own", () => {
+    const { video, onError } = setup();
+
+    act(() => {
+      video.dispatchEvent(new Event("waiting"));
+      vi.advanceTimersByTime(10000);
+    });
+    // The stream moved on while the timer was running.
+    Object.defineProperty(video, "currentTime", { value: 12, configurable: true });
+    act(() => {
+      video.dispatchEvent(new Event("playing"));
+      vi.advanceTimersByTime(20000);
+    });
+
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("leaves a paused player alone", () => {
+    const { video, recover, onError } = setup({ paused: true });
+
+    act(() => {
+      video.dispatchEvent(new Event("waiting"));
+      vi.advanceTimersByTime(30000);
+    });
+
+    expect(recover).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

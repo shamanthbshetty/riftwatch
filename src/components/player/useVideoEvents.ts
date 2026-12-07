@@ -29,6 +29,13 @@ export interface UseVideoEventsOptions {
   stallTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>;
   /** Set while a stall recovery reload is in flight. */
   reloadingRef: React.RefObject<boolean>;
+  /**
+   * Restart the loader of the current source, when the source is managed by
+   * hls.js. Resetting `video.src` under hls.js detaches the MediaSource and
+   * leaves the player dead, so the ladder asks hls.js to reload instead.
+   * Null for plain media files, where the element can be reloaded directly.
+   */
+  recoverRef?: React.RefObject<(() => void) | null>;
   /** Current source URL, read by the long-lived handlers. */
   srcRef: React.RefObject<string>;
   /** Last known duration, read by the long-lived handlers. */
@@ -58,6 +65,7 @@ export function useVideoEvents({
   stallStartRef,
   stallTimerRef,
   reloadingRef,
+  recoverRef,
   srcRef,
   durationRef,
   onErrorRef,
@@ -143,6 +151,10 @@ export function useVideoEvents({
       clearStallTimer();
       const v0 = videoRef.current;
       if (!v0) return;
+      // A paused player does not need a reconnect. The ladder would fire while
+      // the user watches a still frame and hand the episode to another server
+      // for no reason at all.
+      if (v0.paused) return;
       stallStartRef.current = { pos: v0.currentTime, attempts: 0 };
       const tryRecover = () => {
         const el = videoRef.current;
@@ -155,15 +167,14 @@ export function useVideoEvents({
         }
         stallStartRef.current.attempts++;
         if (stallStartRef.current.attempts === 1) {
-          // One clean reconnect: reload the source and restore the position.
+          // One clean reconnect: restart the loader and restore the position.
           // The proxy resumes dead upstream connections itself, so this is a
           // last resort for a connection that is dead end-to-end.
           const saved = el.currentTime;
           reloadingRef.current = true;
-          el.src = srcRef.current || el.src;
-          el.load();
-          const onCanPlay = () => {
-            el.removeEventListener("canplay", onCanPlay);
+          const resume = () => {
+            el.removeEventListener("playing", resume);
+            el.removeEventListener("canplay", resume);
             reloadingRef.current = false;
             try {
               el.currentTime = saved;
@@ -172,9 +183,20 @@ export function useVideoEvents({
             }
             void el.play().catch(() => {});
           };
-          el.addEventListener("canplay", onCanPlay);
+          el.addEventListener("playing", resume);
+          el.addEventListener("canplay", resume);
+          if (recoverRef?.current) {
+            // hls.js owns the element: restarting its loader is the only
+            // recovery that keeps the buffer (and the MediaSource) alive.
+            recoverRef.current();
+          } else {
+            el.src = srcRef.current || el.src;
+            el.load();
+          }
           setTimeout(() => {
             reloadingRef.current = false;
+            el.removeEventListener("playing", resume);
+            el.removeEventListener("canplay", resume);
           }, 10000);
           stallTimerRef.current = setTimeout(tryRecover, 8000);
         } else {

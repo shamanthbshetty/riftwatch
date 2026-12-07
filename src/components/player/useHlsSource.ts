@@ -47,6 +47,13 @@ export function useHlsSource({
   const [levelPicked, setLevelPicked] = useState(-1); // -1 = auto
   const [activeLevel, setActiveLevel] = useState(-1);
   const hlsRef = useRef<import("hls.js").default | null>(null);
+  /**
+   * Restart the loader of the current source without tearing the media
+   * pipeline down. The stall-recovery ladder uses it: resetting `video.src`
+   * while hls.js owns the element detaches the MediaSource and leaves the
+   * player dead, which used to end in a pointless switch to another server.
+   */
+  const recoverRef = useRef<(() => void) | null>(null);
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */
   useEffect(() => {
@@ -56,9 +63,21 @@ export function useHlsSource({
     const isHls = src.includes(".m3u8");
     let cancelled = false;
     let hls: import("hls.js").default | null = null;
+    // Recovery budget for CONSECUTIVE failures only. A stream that proves
+    // itself again (a fragment lands) gets a fresh budget — a cumulative
+    // budget made a long episode on a flaky CDN abandon a healthy server
+    // after three unrelated blips ("it switched provider while it was
+    // playing fine").
     let networkRecoveries = 0;
     let mediaRecoveries = 0;
+    // Hard cap so a source that fails half the time still fails over.
+    let totalRecoveries = 0;
+    const MAX_TOTAL_RECOVERIES = 8;
     const firstPlayFired = { current: false };
+    // True once the video has actually played. `readyState` drops below 2
+    // during normal playback too (a seek, a quality switch, a rebuffer), so
+    // it cannot be used to tell "still starting" from "playing".
+    let hasPlayed = false;
 
     setBuffering(true);
     setShowError(false);
@@ -126,6 +145,10 @@ export function useHlsSource({
           abrBandWidthUpFactor: 0.85,
         });
         hlsRef.current = hls;
+        recoverRef.current = () => {
+          if (cancelled || !hls) return;
+          hls.startLoad();
+        };
         // All caption rendering goes through our own overlay; hls.js would
         // otherwise flip its embedded subtitle rendition (Japanese on these
         // streams) to "showing" underneath the bar — the "subs went down
@@ -169,12 +192,20 @@ export function useHlsSource({
           setActiveLevel(data.level);
         });
 
+        // A fragment that made it into the buffer proves the source is alive
+        // again — the recovery budget starts over.
+        hls.on(Hls.Events.FRAG_BUFFERED, () => {
+          if (cancelled) return;
+          networkRecoveries = 0;
+          mediaRecoveries = 0;
+        });
+
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (cancelled || !hls || !data.fatal) return;
           // Before the first frame, recovery attempts only delay the switch
           // to another server. Keep the generous recovery below for blips
           // that happen during actual playback.
-          if (video.readyState < 2) {
+          if (!hasPlayed && video.readyState < 2) {
             hls.destroy();
             hls = null;
             hlsRef.current = null;
@@ -185,14 +216,24 @@ export function useHlsSource({
           // immediate failover — transient CDN blips and decoder hiccups
           // previously killed the source and hopped playback to another
           // server mid-episode.
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRecoveries < 3) {
+          if (
+            data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+            networkRecoveries < 3 &&
+            totalRecoveries < MAX_TOTAL_RECOVERIES
+          ) {
             networkRecoveries++;
+            totalRecoveries++;
             setBuffering(true);
             hls.startLoad();
             return;
           }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+          if (
+            data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+            mediaRecoveries < 2 &&
+            totalRecoveries < MAX_TOTAL_RECOVERIES
+          ) {
             mediaRecoveries++;
+            totalRecoveries++;
             hls.recoverMediaError();
             return;
           }
@@ -223,6 +264,10 @@ export function useHlsSource({
 
     const handleEnded = () => onEndedRef.current?.();
 
+    const handlePlaying = () => {
+      hasPlayed = true;
+    };
+
     const handleFirstPlay = () => {
       if (!firstPlayFired.current && onFirstPlayRef.current) {
         firstPlayFired.current = true;
@@ -240,6 +285,7 @@ export function useHlsSource({
 
     video.addEventListener("ended", handleEnded);
     video.addEventListener("play", handleFirstPlay);
+    video.addEventListener("playing", handlePlaying);
     video.addEventListener("error", handleError);
 
     // Exactly one visible caption track, even when registration lands late
@@ -261,8 +307,10 @@ export function useHlsSource({
 
     return () => {
       cancelled = true;
+      recoverRef.current = null;
       video.removeEventListener("ended", handleEnded);
       video.removeEventListener("play", handleFirstPlay);
+      video.removeEventListener("playing", handlePlaying);
       video.removeEventListener("error", handleError);
       if (hls) {
         try {
@@ -306,5 +354,5 @@ export function useHlsSource({
     }
   }, []);
 
-  return { levels, levelPicked, activeLevel, pickLevel };
+  return { levels, levelPicked, activeLevel, pickLevel, recoverRef };
 }
