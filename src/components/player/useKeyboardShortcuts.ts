@@ -39,18 +39,20 @@ export function useKeyboardShortcuts({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (
+      const key = e.key.toLowerCase();
+      const isFormControl =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
-          target.isContentEditable)
-      )
-        return;
+          target.isContentEditable);
+
+      // Escape must still close the settings panel when focus is inside one
+      // of its controls (for example, the playback-speed slider).
+      if (isFormControl && key !== "escape") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const v = videoRef.current;
-      const key = e.key.toLowerCase();
       if (!v) return;
 
       switch (key) {

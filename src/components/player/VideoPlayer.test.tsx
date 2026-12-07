@@ -64,6 +64,36 @@ describe("VideoPlayer", () => {
     expect(screen.getByText("Auto (Original)")).toBeInTheDocument();
   });
 
+  it("sets the playback speed with a draggable slider", () => {
+    render(<VideoPlayer src={MP4} />);
+
+    fireEvent.click(screen.getByLabelText("Settings"));
+    fireEvent.click(screen.getByRole("tab", { name: "Speed" }));
+
+    const slider = screen.getByRole("slider", { name: "Playback speed" });
+    expect(slider).toHaveAttribute("min", "0.25");
+    expect(slider).toHaveAttribute("max", "2");
+    expect(slider).toHaveAttribute("step", "0.25");
+
+    fireEvent.change(slider, { target: { value: "1.5" } });
+
+    expect(slider).toHaveValue("1.5");
+    expect(screen.getByText("1.5×")).toBeInTheDocument();
+  });
+
+  it("closes the settings panel with Escape while the speed slider is focused", () => {
+    render(<VideoPlayer src={MP4} />);
+
+    fireEvent.click(screen.getByLabelText("Settings"));
+    fireEvent.click(screen.getByRole("tab", { name: "Speed" }));
+
+    const slider = screen.getByRole("slider", { name: "Playback speed" });
+    slider.focus();
+    fireEvent.keyDown(slider, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "Playback settings" })).not.toBeInTheDocument();
+  });
+
   it("lists the available subtitle tracks in the settings panel", () => {
     render(
       <VideoPlayer
@@ -76,6 +106,7 @@ describe("VideoPlayer", () => {
     );
 
     fireEvent.click(screen.getByLabelText("Settings"));
+    fireEvent.click(screen.getByRole("tab", { name: "Subtitles" }));
 
     expect(screen.getByRole("button", { name: "English" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Arabic" })).toBeInTheDocument();
