@@ -4,5 +4,7 @@ pub mod generic_proxy;
 pub mod m3u8_proxy;
 pub mod movies_api;
 pub mod mp4_proxy;
+pub mod releases;
+pub mod skip_times;
 pub mod stream;
 pub mod subtitle_proxy;

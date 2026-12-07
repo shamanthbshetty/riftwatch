@@ -37,6 +37,20 @@ const GENRES: Record<number, string> = {
   99: "Documentary",
 };
 
+/**
+ * Match a title against the selected genre.
+ *
+ * TMDB answers with numeric genre IDs. The independent fallback providers
+ * sometimes only know the genre by name, so both are accepted.
+ */
+function hasGenre(item: MovieResult, genreId: number): boolean {
+  if ((item.genre_ids ?? []).includes(genreId)) return true;
+  const name = GENRES[genreId];
+  if (!name) return false;
+  const wanted = name.toLowerCase();
+  return (item.genre_names ?? []).some((genre) => genre.trim().toLowerCase() === wanted);
+}
+
 function HomeContent() {
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
@@ -73,7 +87,7 @@ function HomeContent() {
   const shownMovies = useMemo(
     () =>
       movieResults.filter((item) => {
-        if (filters.genre && !(item.genre_ids ?? []).includes(filters.genre)) return false;
+        if (filters.genre && !hasGenre(item, filters.genre)) return false;
         if (filters.minScore && (item.vote_average ?? 0) < filters.minScore) return false;
         if (filters.year !== "all" && !(item.release_date ?? item.first_air_date ?? "").startsWith(filters.year))
           return false;

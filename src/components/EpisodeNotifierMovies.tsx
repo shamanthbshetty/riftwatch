@@ -3,13 +3,11 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getMovieWatchlist, getTVEpCache, setTVEpCache, addMovieNotification } from "@/lib/storage";
+import { posterUrl } from "@/lib/movies";
+import { resolveEpisodePosition, type TVDetailsLike } from "@/lib/tv-episode-position";
 
-// Watchlist posters are stored as TMDB paths ("/xlaY2….jpg") — <Image> in the
-// nav dropdown resolves them against this origin, so a bare path 404s.
-const TMDB_W185 = "https://image.tmdb.org/t/p/w185";
 function posterForNotif(poster: string): string {
-  if (!poster) return "";
-  return /^(https?:)?\/\//.test(poster) ? poster : `${TMDB_W185}${poster}`;
+  return posterUrl(poster, "w185") ?? "";
 }
 
 const POLL_INTERVAL = 5 * 60 * 1000;
@@ -19,36 +17,16 @@ const POLL_INTERVAL = 5 * 60 * 1000;
 let sweeping = false;
 let lastSweepAt = 0;
 
-interface TVDetails {
-  seasons?: { season_number: number; episode_count: number }[];
-  last_episode_to_air?: {
-    season_number?: number;
-    episode_number?: number;
-    air_date?: string;
-  } | null;
-}
+type TVDetails = TVDetailsLike;
 
-async function fetchDetails(tmdbId: number): Promise<TVDetails | null> {
+async function fetchDetails(id: string): Promise<TVDetails | null> {
   try {
-    const res = await fetch(`/api/movies/details?id=${encodeURIComponent(tmdbId)}&type=tv`);
+    const res = await fetch(`/api/movies/details?id=${encodeURIComponent(id)}&type=tv`);
     if (!res.ok) return null;
     return (await res.json()) as TVDetails;
   } catch {
     return null;
   }
-}
-
-function mapAbsoluteEpisode(seasons: TVDetails["seasons"], absoluteEp: number): { season: number; episode: number } {
-  let ep = absoluteEp;
-  for (const s of (seasons ?? []).filter((x) => x.season_number > 0)) {
-    if (ep <= s.episode_count) return { season: s.season_number, episode: ep };
-    ep -= s.episode_count;
-  }
-  return { season: 1, episode: absoluteEp };
-}
-
-function valid(n: unknown): n is number {
-  return typeof n === "number" && Number.isFinite(n) && n >= 1;
 }
 
 export default function EpisodeNotifierMovies() {
@@ -87,21 +65,16 @@ export default function EpisodeNotifierMovies() {
 
             if (prev > 0 && total > prev) {
               const newEps = total - prev;
-              const details = await fetchDetails(Number(item.id));
+              const details = await fetchDetails(item.id);
               if (cancelled) return;
 
               // Newest aired episode: TMDB's `last_episode_to_air` carries the
-              // exact season/episode and the date it aired, so the notice opens
-              // (and dates) the episode it is about instead of the first one the
-              // counter gained.
-              const last = details?.last_episode_to_air ?? null;
-              const mapped = mapAbsoluteEpisode(details?.seasons, prev + 1);
-              const season = valid(last?.season_number) ? Number(last!.season_number) : mapped.season;
-              const episode = valid(last?.episode_number) ? Number(last!.episode_number) : mapped.episode;
-              const airDate =
-                typeof last?.air_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(last!.air_date as string)
-                  ? (last!.air_date as string)
-                  : undefined;
+              // exact season/episode and the date it aired. The independent
+              // providers have no such field, so the position is derived from
+              // their episode list — otherwise the notice would point at the
+              // first episode the counter gained.
+              const position = resolveEpisodePosition(details, prev + 1);
+              const { season, episode, airDate } = position;
 
               addMovieNotification({
                 id: `tv-${item.id}-${total}`,

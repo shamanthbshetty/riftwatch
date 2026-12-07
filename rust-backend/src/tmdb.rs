@@ -4,28 +4,14 @@
 // the network level from some networks; the key is public anyway.
 
 use serde_json::{json, Map, Value};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::title_score;
 
 const TMDB_BASE: &str = "http://api.themoviedb.org/3";
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
 
 fn key() -> String {
     crate::config::env_str("TMDB_API_KEY", "")
-}
-
-/// Client for the frozen no-arg entry points; route handlers pass `state.http`.
-fn shared_client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent(UA)
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("tmdb client")
-    })
 }
 
 fn build_url_with_key(path: &str, params: &[(&str, String)], api_key: &str) -> String {
@@ -408,26 +394,6 @@ pub async fn tv_total_episodes(client: &reqwest::Client, id: &str) -> Result<u64
         }
     }
     Ok(total as u64)
-}
-
-pub async fn get_trending() -> Result<Vec<Value>, String> {
-    trending(shared_client()).await
-}
-
-pub async fn get_trending_tv() -> Result<Vec<Value>, String> {
-    trending_tv(shared_client()).await
-}
-
-/// Returns the inner results array (not the TMDB `{results:...}` envelope).
-pub async fn get_top_rated_movies() -> Result<Vec<Value>, String> {
-    let data = top_rated(shared_client(), "movie").await?;
-    Ok(results(&data))
-}
-
-/// Returns the inner results array (not the TMDB `{results:...}` envelope).
-pub async fn get_top_rated_tv() -> Result<Vec<Value>, String> {
-    let data = top_rated(shared_client(), "tv").await?;
-    Ok(results(&data))
 }
 
 // ── Anime episode titles (fallback when Kitsu has none) ──

@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "image.tmdb.org" },
       { protocol: "https", hostname: "s4.anilist.co" },
       { protocol: "https", hostname: "media.kitsu.io" },
+      // Fallback movie/TV metadata providers.
+      { protocol: "https", hostname: "static.tvmaze.com" },
+      // `**.metahub.space` covers images/episodes/background.metahub.space.
+      { protocol: "https", hostname: "**.metahub.space" },
+      { protocol: "https", hostname: "img.omdbapi.com" },
+      { protocol: "https", hostname: "m.media-amazon.com" },
     ],
   },
 };

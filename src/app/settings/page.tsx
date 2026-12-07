@@ -57,7 +57,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("https://api.github.com/repos/shamanthbshetty/riftwatch/releases/latest")
+    fetch("/api/releases/latest")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;

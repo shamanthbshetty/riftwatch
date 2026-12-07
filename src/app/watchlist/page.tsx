@@ -200,7 +200,7 @@ function WatchlistContent() {
               >
                 <MovieCard
                   movie={{
-                    id: Number(item.id),
+                    id: item.id,
                     title: item.title,
                     name: item.title,
                     overview: "",

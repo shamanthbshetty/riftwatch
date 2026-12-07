@@ -45,7 +45,7 @@ export function isTauriApp(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-const RELEASES_API = "https://api.github.com/repos/shamanthbshetty/riftwatch/releases/latest";
+const RELEASES_API = "/api/releases/latest";
 
 /**
  * Fetch the published changelog for a release.

@@ -26,7 +26,7 @@ export function useSkipIntervals(skipKey: string | null) {
     if (!skipKey || skipCache.has(skipKey)) return;
     let cancelled = false;
     const [mid, epn] = skipKey.split("|");
-    fetch(`https://api.aniskip.com/v2/skip-times/${mid}/${epn}?types=op&types=ed&episodeLength=1440`)
+    fetch(`/api/skip-times?malId=${encodeURIComponent(mid)}&episode=${encodeURIComponent(epn)}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ found: boolean; results: AniskipResult[] } | null>) : null))
       .then((j) => {
         if (cancelled) return;

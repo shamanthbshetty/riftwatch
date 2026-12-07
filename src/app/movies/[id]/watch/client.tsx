@@ -18,7 +18,8 @@ import {
 import { useMovieWatchlistItems, useAutoplayPref, useMovieWatchedUpTo } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
-import { posterUrl } from "@/lib/movies";
+import { posterUrl, canonicalMovieId } from "@/lib/movies";
+import { MOVIE_SOURCE_PREF_KEY, rememberSource, resolveSourceIndex, sourceLabel } from "@/components/watch/source-pref";
 import { backendMediaUrl } from "@/lib/api-base";
 
 interface TVEpisode {
@@ -58,7 +59,7 @@ const EMPTY_SEASONS: Season[] = [];
 export default function MovieWatchPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const id = useRouteParam("id");
+  const id = canonicalMovieId(useRouteParam("id"));
   // Anything other than an explicit ?type=tv is a movie — the old cast accepted
   // any garbage (type=banana → "banana") and only failed deep in the fetches.
   const type = searchParams.get("type") === "tv" ? "tv" : "movie";
@@ -96,7 +97,10 @@ export default function MovieWatchPage() {
   // Every piece of request-scoped state is tagged with the request that produced
   // it and derived back out, so changing episode/season can't leave stale data on
   // screen and no effect has to synchronously reset state.
-  const streamKey = `${id}|${type}|${season}|${episode}|${retryKey}`;
+  // The episode key survives a retry: a re-resolve must not move the user to
+  // another provider just because the request was repeated.
+  const episodeKey = `${id}|${type}|${season}|${episode}`;
+  const streamKey = `${episodeKey}|${retryKey}`;
   const [stream, setStream] = useState<{
     key: string;
     sources: StreamSource[];
@@ -106,6 +110,9 @@ export default function MovieWatchPage() {
     error: string;
   } | null>(null);
   const [selection, setSelection] = useState({ key: "", index: 0 });
+  // Provider that is playing right now — a re-resolve keeps it (when it is
+  // still offered) instead of hopping to another server.
+  const selectedNameRef = useRef("");
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [episodesState, setEpisodesState] = useState<{ key: string; list: TVEpisode[] } | null>(null);
   const [seasonsState, setSeasonsState] = useState<{ key: string; list: Season[] } | null>(null);
@@ -121,7 +128,7 @@ export default function MovieWatchPage() {
   const error = current?.error ?? "";
   const loading = current === null;
 
-  const selectedSource = selection.key === streamKey ? selection.index : 0;
+  const selectedSource = selection.key === episodeKey ? selection.index : 0;
   const playerError = failedKey === streamKey;
 
   const tvKey = `${id}|${season}`;
@@ -130,7 +137,11 @@ export default function MovieWatchPage() {
 
   function selectSource(index: number) {
     const name = sources[index]?.name;
-    setSelection({ key: streamKey, index });
+    if (name) {
+      selectedNameRef.current = name;
+      rememberSource(name, index, MOVIE_SOURCE_PREF_KEY);
+    }
+    setSelection({ key: episodeKey, index });
     setFailedKey(null);
     if (index !== selectedSource && name) toast(`Playing from ${name}`);
   }
@@ -157,9 +168,15 @@ export default function MovieWatchPage() {
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
+        const list: StreamSource[] = Array.isArray(data.sources) ? data.sources : EMPTY_SOURCES;
+        // Keep the provider that is playing (or the remembered one) instead of
+        // resetting to the first entry on every re-resolve.
+        const index = resolveSourceIndex(list, selectedNameRef.current, MOVIE_SOURCE_PREF_KEY);
+        selectedNameRef.current = sourceLabel(list[index] ?? {});
+        setSelection({ key: episodeKey, index });
         setStream({
           key: streamKey,
-          sources: Array.isArray(data.sources) ? data.sources : EMPTY_SOURCES,
+          sources: list,
           subtitles: Array.isArray(data.subtitles) ? data.subtitles : EMPTY_SUBS,
           title: data.title ?? "",
           poster: data.poster ?? "",
@@ -181,7 +198,7 @@ export default function MovieWatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, type, season, episode, retryKey, streamKey]);
+  }, [id, type, season, episode, retryKey, streamKey, episodeKey]);
 
   // Episode list for TV shows
   useEffect(() => {
@@ -295,7 +312,8 @@ export default function MovieWatchPage() {
     lastFailRef.current = { key: streamKey, ts: now };
     const nextIdx = sources.findIndex((s, i) => i > selectedSource && (s.streamUrl || s.embedUrl));
     if (nextIdx !== -1) {
-      setSelection({ key: streamKey, index: nextIdx });
+      selectedNameRef.current = sources[nextIdx]?.name ?? "";
+      setSelection({ key: episodeKey, index: nextIdx });
       setFailedKey(null);
     } else {
       // Sources exhausted: one silent re-resolution before the dead-end panel
@@ -304,14 +322,16 @@ export default function MovieWatchPage() {
       const count = autoRetryRef.current.key === base ? autoRetryRef.current.count : 0;
       if (count < 2) {
         autoRetryRef.current = { key: base, count: count + 1 };
-        setSelection({ key: streamKey, index: 0 });
+        // The remembered provider decides what the re-resolve starts with.
+        selectedNameRef.current = "";
+        setSelection({ key: episodeKey, index: 0 });
         setFailedKey(null);
         setRetryKey((k) => k + 1);
       } else {
         setFailedKey(streamKey);
       }
     }
-  }, [sources, selectedSource, streamKey]);
+  }, [sources, selectedSource, streamKey, episodeKey]);
 
   return (
     <div className="max-w-7xl mx-auto page-top pb-4 space-y-4">

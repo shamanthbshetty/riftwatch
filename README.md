@@ -133,6 +133,30 @@ manually with at least `TMDB_API_KEY`:
 TMDB_API_KEY=your_key_here
 ```
 
+`TMDB_API_KEY` is optional. Without it — or while TMDB is blocked, rate
+limited or simply has no match — the backend answers from independent
+providers instead:
+
+| Source | Used for |
+| --- | --- |
+| [Cinemeta](https://v3-cinemeta.strem.io) | Movie and series search, catalogues, details, artwork, trailers |
+| [TVMaze](https://api.tvmaze.com) | TV search, details, seasons and the full episode list |
+| [Wikidata](https://query.wikidata.org) | Only the TMDB ↔ IMDb identity bridge |
+
+Every endpoint is configurable (`CINEMETA_BASE_URL`, `TVMAZE_BASE_URL`,
+`WIKIDATA_BASE_URL`), so a blocked host can be pointed at a mirror without a
+code change. `/health` reports which sources are active.
+
+Titles that come from a fallback provider carry an explicit identity
+(`imdb:tt0111161`, `tvmaze:169`); a bare number always means TMDB. Playback
+still needs a numeric TMDB ID, so the backend resolves the identity through the
+alias cache (and Wikidata) before it contacts any stream provider — an
+alternative ID is never handed to VidLink or VidSrc directly.
+
+The webview cannot reach AnimeSkip or the GitHub release API from its custom
+protocol origin, so those requests are routed through the local backend at
+`/api/skip-times` and `/api/releases/latest`.
+
 ## Updates
 
 The app checks GitHub Releases `latest.json` on startup and offers to install a

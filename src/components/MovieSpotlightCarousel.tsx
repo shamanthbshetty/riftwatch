@@ -4,11 +4,9 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { MovieResult } from "@/lib/movies";
-import { posterUrl } from "@/lib/movies";
+import { backdropUrl, posterUrl, mediaImageUrl } from "@/lib/movies";
 import { cachedFetch } from "@/lib/cache";
 import { Skeleton } from "./Skeleton";
-
-const TMDB_IMG = "https://image.tmdb.org/t/p";
 
 interface SpotlightMovie extends MovieResult {
   genreNames: string[];
@@ -50,7 +48,9 @@ export default function MovieSpotlightCarousel() {
         if (!data?.movies) return;
         const top = data.movies.slice(0, 7).map((m) => ({
           ...m,
-          genreNames: (m.genre_ids ?? []).map((id) => GENRE_MAP[id]).filter(Boolean),
+          genreNames: m.genre_names?.length
+            ? m.genre_names
+            : (m.genre_ids ?? []).map((id) => GENRE_MAP[id]).filter(Boolean),
         }));
         setMovies(top);
       })
@@ -168,7 +168,7 @@ export default function MovieSpotlightCarousel() {
     >
       {/* Background crossfade */}
       {movies.map((m) => {
-        const bg = m.backdrop_path ? `${TMDB_IMG}/w1280${m.backdrop_path}` : null;
+        const bg = backdropUrl(m.backdrop_path, "w1280");
         return (
           <div
             key={m.id}
@@ -177,7 +177,7 @@ export default function MovieSpotlightCarousel() {
           >
             {bg && (
               <Image
-                src={bg}
+                src={mediaImageUrl(bg)}
                 alt=""
                 fill
                 sizes="100vw"
@@ -229,7 +229,7 @@ export default function MovieSpotlightCarousel() {
           {/* Poster */}
           {poster && (
             <div className="group/poster relative hidden aspect-[3/4] w-36 shrink-0 overflow-hidden rounded-surface shadow-2xl shadow-black/60 md:block">
-              <Image src={poster} alt={title} fill sizes="144px" unoptimized className="object-cover" />
+              <Image src={mediaImageUrl(poster)} alt={title} fill sizes="144px" unoptimized className="object-cover" />
               {item.genreNames.length > 0 && (
                 <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 p-2.5 opacity-0 transition-opacity duration-300 group-hover/poster:opacity-100">
                   {item.genreNames.slice(0, 4).map((g) => (

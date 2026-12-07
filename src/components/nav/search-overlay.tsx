@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@/lib/tauri-router";
 import type { SearchResult } from "@/lib/allanime";
 import type { MovieResult } from "@/lib/movies";
+import { posterUrl, mediaImageUrl } from "@/lib/movies";
 import type { RecentSearch } from "./recent-searches";
 
 // The Ctrl+K search overlay: live suggestions from the anime/movie search
@@ -291,7 +292,7 @@ export default function SearchOverlay({
                   <div className="relative w-10 h-14 rounded-lg overflow-hidden bg-background flex-shrink-0">
                     {item.img ? (
                       <Image
-                        src={isMovies ? `https://image.tmdb.org/t/p/w185${item.img}` : item.img}
+                        src={isMovies ? mediaImageUrl(posterUrl(item.img, "w185")) : item.img}
                         alt=""
                         fill
                         className="object-cover"
@@ -369,7 +370,7 @@ export default function SearchOverlay({
                       {r.thumb ? (
                         <div className="relative w-8 h-11 rounded-md overflow-hidden bg-background flex-shrink-0">
                           <Image
-                            src={r.tab === "movies" ? `https://image.tmdb.org/t/p/w92${r.thumb}` : r.thumb}
+                            src={r.tab === "movies" ? mediaImageUrl(posterUrl(r.thumb, "w92")) : r.thumb}
                             alt=""
                             fill
                             className="object-cover"

@@ -16,7 +16,8 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::anilist;
-use crate::tmdb;
+use crate::catalogue::{self, Listing};
+use crate::media_id::MediaKind;
 use crate::AppState;
 
 // ── /api/random ──
@@ -45,27 +46,42 @@ fn rand_below(n: usize) -> usize {
     (RandomState::new().hash_one((nanos, c)) as usize) % n
 }
 
+/// Identity of a catalogue entry as a plain token.
+///
+/// TMDB IDs are numbers and the fallback providers use prefixed strings
+/// (`imdb:tt0111161`). A JSON string would keep its quotes, so the value is
+/// unwrapped before it goes into a URL.
+fn entry_id(entry: &Value) -> Option<String> {
+    match entry.get("id") {
+        Some(Value::String(id)) if !id.is_empty() => Some(id.clone()),
+        Some(Value::Number(number)) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 fn add_movies(seen: &mut HashSet<String>, pool: &mut Vec<String>, list: &[Value], kind: &str) {
     for r in list {
-        if r["id"].is_null() {
+        let Some(id) = entry_id(r) else {
             continue;
-        }
-        let key = format!("{}-{}", kind, r["id"]);
+        };
+        let key = format!("{kind}-{id}");
         if !seen.insert(key) {
             continue;
         }
         if r["vote_average"].as_f64().unwrap_or(0.0) >= MIN_SCORE {
-            pool.push(format!("/movies/{}?type={}", r["id"], kind));
+            pool.push(format!("/movies/{id}?type={kind}"));
         }
     }
 }
 
-async fn movie_pool() -> Result<String, String> {
+async fn movie_pool(state: &AppState) -> Result<String, String> {
+    // The catalogue falls back to the independent providers, so the pool keeps
+    // working while TMDB is unreachable.
     let (trending, trending_tv, top, top_tv) = tokio::join!(
-        tmdb::get_trending(),
-        tmdb::get_trending_tv(),
-        tmdb::get_top_rated_movies(),
-        tmdb::get_top_rated_tv(),
+        catalogue::listing_items(state, MediaKind::Movie, Listing::Trending),
+        catalogue::listing_items(state, MediaKind::Tv, Listing::Trending),
+        catalogue::listing_items(state, MediaKind::Movie, Listing::TopRated),
+        catalogue::listing_items(state, MediaKind::Tv, Listing::TopRated),
     );
     let mut seen: HashSet<String> = HashSet::new();
     let mut pool: Vec<String> = Vec::new();
@@ -143,7 +159,7 @@ pub async fn random(State(state): State<AppState>, Query(q): Query<RandomQ>) -> 
     // JSON (not a redirect): the client pushes one history entry per shuffle,
     // so Back lands on the previous pick instead of re-rolling.
     let url = if wants_movies {
-        movie_pool()
+        movie_pool(&state)
             .await
             .unwrap_or_else(|_| "/?tab=movies".to_string())
     } else {
@@ -153,3 +169,6 @@ pub async fn random(State(state): State<AppState>, Query(q): Query<RandomQ>) -> 
     };
     Json(json!({ "url": url })).into_response()
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,7 +6,15 @@ import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useRouteParam } from "@/lib/use-route-param";
 import Link from "next/link";
-import { posterUrl, backdropUrl, type MovieDetail, type MovieResult } from "@/lib/movies";
+import {
+  posterUrl,
+  backdropUrl,
+  profileUrl,
+  mediaImageUrl,
+  canonicalMovieId,
+  type MovieDetail,
+  type MovieResult,
+} from "@/lib/movies";
 import {
   addToMovieWatchlist,
   removeFromMovieWatchlist,
@@ -42,7 +50,10 @@ function SeasonLink({ id, season }: { id: string; season: { season_number: numbe
 
 export default function MovieDetailPage() {
   const searchParams = useSearchParams();
-  const id = useRouteParam("id");
+  // One identity for the whole page: the watchlist, the resume position and
+  // the watch link must all use the same key, or a title reached through two
+  // different spellings ends up stored twice.
+  const id = canonicalMovieId(useRouteParam("id"));
   // Anything other than an explicit ?type=tv is a movie — the old cast let
   // garbage (type=banana) through as "banana" until the API rejected it.
   const type = searchParams.get("type") === "tv" ? "tv" : "movie";
@@ -152,6 +163,10 @@ export default function MovieDetailPage() {
   const year = date ? new Date(date).getFullYear() : null;
   const posterSrc = posterUrl(detail.poster_path, "w500");
   const backdrop = backdropUrl(detail.backdrop_path);
+  // Backend artwork (`/api/...`) is served by the sidecar, not by the
+  // webview's custom-protocol origin.
+  const posterImg = mediaImageUrl(posterSrc);
+  const backdropImg = mediaImageUrl(backdrop);
 
   function addWithStatus(status: WatchStatus) {
     addToMovieWatchlist({ id, title, poster: detail?.poster_path ?? "", type, status });
@@ -181,7 +196,7 @@ export default function MovieDetailPage() {
       {/* Backdrop */}
       {backdrop && (
         <div className="relative w-full h-[400px] overflow-hidden">
-          <Image src={backdrop} alt="" fill sizes="100vw" priority className="object-cover" />
+          <Image src={backdropImg} alt="" fill sizes="100vw" priority className="object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/30" />
         </div>
       )}
@@ -192,7 +207,7 @@ export default function MovieDetailPage() {
           {posterSrc && (
             <div className="w-48 shrink-0">
               <div className="relative aspect-[2/3] rounded-lg overflow-hidden shadow-xl shadow-black/50">
-                <Image src={posterSrc} alt={title} fill className="object-cover" unoptimized />
+                <Image src={posterImg} alt={title} fill className="object-cover" unoptimized />
               </div>
             </div>
           )}
@@ -219,11 +234,11 @@ export default function MovieDetailPage() {
               {detail.status && <span className="text-text-secondary text-xs">{detail.status}</span>}
             </div>
 
-            {detail.genres?.length > 0 && (
+            {detail.genres && detail.genres.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {detail.genres.map((g) => (
+                {detail.genres.map((g, index) => (
                   <span
-                    key={g.id}
+                    key={g.id ?? `${g.name}-${index}`}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted"
                   >
                     {g.name}
@@ -238,7 +253,7 @@ export default function MovieDetailPage() {
             <div className="flex gap-3 pt-2">
               {type === "movie" ? (
                 <Link
-                  href={`/movies/${detail.id}/watch?type=movie`}
+                  href={`/movies/${id}/watch?type=movie`}
                   className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-6 py-2.5 rounded-lg text-sm transition-colors"
                 >
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -250,7 +265,7 @@ export default function MovieDetailPage() {
                 <>
                   {resume?.type === "tv" && resume.season != null && resume.episode != null && (
                     <Link
-                      href={`/movies/${detail.id}/watch?type=tv&season=${resume.season}&episode=${resume.episode}`}
+                      href={`/movies/${id}/watch?type=tv&season=${resume.season}&episode=${resume.episode}`}
                       className="inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-4 py-2 rounded-lg text-sm transition-colors"
                     >
                       <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -262,7 +277,7 @@ export default function MovieDetailPage() {
                   {detail.seasons
                     ?.filter((s) => s.season_number > 0)
                     .map((s) => (
-                      <SeasonLink key={s.season_number} id={String(detail.id)} season={s} />
+                      <SeasonLink key={s.season_number} id={id} season={s} />
                     ))}
                 </>
               )}
@@ -295,7 +310,7 @@ export default function MovieDetailPage() {
                       <div className="relative w-16 h-16 mx-auto rounded-full overflow-hidden bg-surface mb-1">
                         {c.profile_path ? (
                           <Image
-                            src={`https://image.tmdb.org/t/p/w185${c.profile_path}`}
+                            src={mediaImageUrl(profileUrl(c.profile_path))}
                             alt={c.name}
                             fill
                             className="object-cover"

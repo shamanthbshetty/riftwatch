@@ -64,9 +64,10 @@ export async function apiUrl(path: string): Promise<string> {
 }
 
 // Synchronous variant for values rendered directly (e.g. `<video src>`). The
-// port is cached by the first API fetch, which always runs before media sources.
+// port injected by the Tauri host is preferred, then the cached port from the
+// first API fetch, and only then the fallback.
 export function backendUrl(path: string): string {
-  return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${path}`;
+  return `http://127.0.0.1:${injectedPort() ?? cachedPort ?? FALLBACK_PORT}${path}`;
 }
 
 // Backend scrapers return relative `/api/...` proxy URLs for video/subtitle
@@ -87,7 +88,7 @@ export function posterUrl(url?: string | null): string {
 
 export function backendMediaUrl(url: string): string {
   if (!url.startsWith("/api/")) return url;
-  return `http://127.0.0.1:${cachedPort ?? FALLBACK_PORT}${url}`;
+  return `http://127.0.0.1:${injectedPort() ?? cachedPort ?? FALLBACK_PORT}${url}`;
 }
 
 // Installed once at module load so every fetch("/api/...") call site keeps

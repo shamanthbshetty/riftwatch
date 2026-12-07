@@ -1,5 +1,8 @@
-// TMDB movie/TV JSON routes (ports of src/app/api/movies/**/route.ts).
-// Owned by the movies migration. Response shapes must match the TS routes.
+// Movie/TV JSON routes (ports of src/app/api/movies/**/route.ts).
+//
+// TMDB is the primary metadata source. Every handler falls back to the
+// independent providers in `crate::catalogue` when TMDB is unconfigured,
+// blocked, rate limited, or empty. Response shapes must match the TS routes.
 
 use axum::{
     extract::{Query, State},
@@ -12,6 +15,8 @@ use serde_json::{json, Value};
 use std::cmp::Ordering;
 
 use crate::anilist;
+use crate::catalogue::{self, Listing};
+use crate::media_id::{MediaId, MediaKind};
 use crate::movie_providers::get_movie_stream;
 use crate::tmdb;
 use crate::AppState;
@@ -94,63 +99,57 @@ fn bad_request(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response()
 }
 
+fn media_kind(typ: Option<&str>) -> MediaKind {
+    if typ == Some("tv") {
+        MediaKind::Tv
+    } else {
+        MediaKind::Movie
+    }
+}
+
+/// Parse a source-aware catalogue identity. Bare numbers stay TMDB, prefixed
+/// values select the matching fallback provider.
+fn parse_media_id(raw: Option<&str>, message: &'static str) -> Result<MediaId, &'static str> {
+    let raw = raw.unwrap_or("").trim();
+    MediaId::parse(raw).map_err(|_| message)
+}
+
 pub async fn details(
     State(state): State<AppState>,
     Query(q): Query<QDetails>,
 ) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    if id == 0.0 || id.is_nan() {
-        return bad_request("id required");
-    }
-    let is_tv = q.typ.as_deref() == Some("tv");
-    let path_id = js_int_str(id);
-    let (details, credits) = tokio::join!(
-        tmdb::details(&state.http, is_tv, &path_id),
-        tmdb::credits(&state.http, is_tv, &path_id),
-    );
-    let (mut details, credits) = match (details, credits) {
-        (Ok(d), Ok(c)) => (d, c),
-        (Err(e), _) => return upstream_err(e),
-        (_, Err(e)) => return upstream_err(e),
+    let id = match parse_media_id(q.id.as_deref(), "id required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
     };
-    let cast = credits
-        .get("cast")
-        .and_then(|c| c.as_array())
-        .map(|a| a.iter().take(10).cloned().collect::<Vec<Value>>())
-        .unwrap_or_default();
-    if !details.is_object() {
-        details = json!({});
+    let kind = media_kind(q.typ.as_deref());
+    match catalogue::details(&state, kind, &id).await {
+        Ok(details) => (StatusCode::OK, Json(details)).into_response(),
+        Err(e) => upstream_err(e),
     }
-    if let Some(obj) = details.as_object_mut() {
-        obj.insert("cast".into(), Value::Array(cast));
-    }
-    (StatusCode::OK, Json(details)).into_response()
 }
 
 pub async fn episodes(
     State(state): State<AppState>,
     Query(q): Query<QEpisodes>,
 ) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    let season = q.season.as_deref().map_or(0.0, js_number);
-    if id == 0.0 || id.is_nan() || season == 0.0 || season.is_nan() {
+    let id = match parse_media_id(q.id.as_deref(), "id and season required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
+    };
+    let season = js_number(q.season.as_deref().unwrap_or(""));
+    if !season.is_finite() || season.fract() != 0.0 || season < 1.0 {
         return bad_request("id and season required");
     }
-    match tmdb::tv_season(&state.http, &js_int_str(id), &js_int_str(season)).await {
-        Ok(data) => {
-            let eps = data
-                .get("episodes")
-                .and_then(|e| e.as_array())
-                .cloned()
-                .unwrap_or_default();
-            (StatusCode::OK, Json(Value::Array(eps))).into_response()
-        }
+    match catalogue::season_episodes(&state, MediaKind::Tv, &id, season as u32).await {
+        Ok(episodes) => (StatusCode::OK, Json(Value::Array(episodes))).into_response(),
         Err(e) => upstream_err(e),
     }
 }
 
 pub async fn popular(State(state): State<AppState>, Query(q): Query<QType>) -> impl IntoResponse {
-    match tmdb::popular(&state.http, q.typ.as_deref().unwrap_or("movie")).await {
+    let kind = media_kind(q.typ.as_deref());
+    match catalogue::listing(&state, kind, Listing::Popular).await {
         Ok(data) => (StatusCode::OK, Json(data)).into_response(),
         Err(e) => upstream_err(e),
     }
@@ -160,57 +159,54 @@ pub async fn recommendations(
     State(state): State<AppState>,
     Query(q): Query<QRecommendations>,
 ) -> impl IntoResponse {
-    let id_raw = q.id.as_deref().unwrap_or("");
-    if id_raw.is_empty() || !id_raw.bytes().all(|b| b.is_ascii_digit()) {
-        return bad_request("numeric id required");
-    }
-    let typ = if q.typ.as_deref() == Some("tv") {
-        "tv"
-    } else {
-        "movie"
+    let id = match parse_media_id(q.id.as_deref(), "id required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
     };
-    let id = js_int_str(js_number(id_raw));
-    match tmdb::recommendations(&state.http, typ, &id).await {
+    let kind = media_kind(q.typ.as_deref());
+    match catalogue::recommendations(&state, kind, &id).await {
         Ok(results) => (StatusCode::OK, Json(json!({ "results": results }))).into_response(),
         Err(e) => upstream_err(e),
     }
 }
 
+/// TMDB trailer listing. Kept as the raw TMDB shape; the UI uses
+/// `/api/movies/trailer` instead.
 pub async fn videos(State(state): State<AppState>, Query(q): Query<QDetails>) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    if id == 0.0 || id.is_nan() {
-        return bad_request("id required");
-    }
-    let is_tv = q.typ.as_deref() == Some("tv");
-    let path_id = js_int_str(id);
-    match tmdb::videos(&state.http, is_tv, &path_id).await {
+    let id = match parse_media_id(q.id.as_deref(), "id required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
+    };
+    let kind = media_kind(q.typ.as_deref());
+    let Some(tmdb_id) = id.as_tmdb() else {
+        return (StatusCode::OK, Json(json!({ "results": [] }))).into_response();
+    };
+    match tmdb::videos(&state.http, kind == MediaKind::Tv, &tmdb_id.to_string()).await {
         Ok(v) => (StatusCode::OK, Json(v)).into_response(),
-        Err(e) => upstream_err(e),
+        Err(_) => (StatusCode::OK, Json(json!({ "results": [] }))).into_response(),
     }
 }
 
 /// TMDB trailer first; when TMDB has no embeddable YouTube video, look the
 /// title up on AniList (many anime films/series only carry a trailer there).
+/// The independent providers carry their own YouTube trailer as a middle step.
 pub async fn trailer(
     State(state): State<AppState>,
     Query(q): Query<QDetails>,
 ) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    if id == 0.0 || id.is_nan() {
-        return bad_request("id required");
-    }
-    let is_tv = q.typ.as_deref() == Some("tv");
-    let path_id = js_int_str(id);
+    let id = match parse_media_id(q.id.as_deref(), "id required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
+    };
+    let kind = media_kind(q.typ.as_deref());
 
-    if let Ok(v) = tmdb::videos(&state.http, is_tv, &path_id).await {
-        if let Some(trailer) = tmdb::pick_youtube_trailer(&v) {
-            return (StatusCode::OK, Json(trailer)).into_response();
-        }
+    if let Ok(Some(trailer)) = catalogue::trailer(&state, kind, &id).await {
+        return (StatusCode::OK, Json(trailer)).into_response();
     }
 
     let mut titles: Vec<String> = Vec::new();
     let mut year = None;
-    if let Ok(d) = tmdb::details(&state.http, is_tv, &path_id).await {
+    if let Ok(d) = catalogue::details(&state, kind, &id).await {
         for key in ["title", "name", "original_title", "original_name"] {
             if let Some(title) = d
                 .get(key)
@@ -237,7 +233,7 @@ pub async fn trailer(
         }
     }
 
-    match anilist::trailer_by_title(&state.http, &titles, year, !is_tv).await {
+    match anilist::trailer_by_title(&state.http, &titles, year, kind != MediaKind::Tv).await {
         Some(trailer) => (StatusCode::OK, Json(trailer)).into_response(),
         None => (StatusCode::OK, Json(Value::Null)).into_response(),
     }
@@ -249,7 +245,7 @@ pub async fn search(State(state): State<AppState>, Query(q): Query<QSearch>) -> 
         _ => return bad_request("q required"),
     };
     let page = js_int_str(q.page.as_deref().map_or(1.0, js_number));
-    let mut data = match tmdb::search(&state.http, &query, &page).await {
+    let mut data = match catalogue::search(&state, &query, &page).await {
         Ok(d) => d,
         Err(e) => return upstream_err(e),
     };
@@ -261,6 +257,7 @@ pub async fn search(State(state): State<AppState>, Query(q): Query<QSearch>) -> 
         .unwrap_or_default()
         .into_iter()
         .filter(|r| matches!(r["media_type"].as_str(), Some("movie") | Some("tv")))
+        .filter(tmdb::is_released)
         .collect();
     items.sort_by(|a, b| rank_cmp(&title_of(a), &title_of(b), &ql));
     if !data.is_object() {
@@ -274,46 +271,56 @@ pub async fn search(State(state): State<AppState>, Query(q): Query<QSearch>) -> 
 
 pub async fn top_rated(State(state): State<AppState>) -> impl IntoResponse {
     let (movies, tv) = tokio::join!(
-        tmdb::top_rated(&state.http, "movie"),
-        tmdb::top_rated(&state.http, "tv"),
+        catalogue::listing(&state, MediaKind::Movie, Listing::TopRated),
+        catalogue::listing(&state, MediaKind::Tv, Listing::TopRated),
     );
-    match (movies, tv) {
-        (Ok(movies), Ok(tv)) => {
-            (StatusCode::OK, Json(json!({ "movies": movies, "tv": tv }))).into_response()
-        }
-        (Err(e), _) => upstream_err(e),
-        (_, Err(e)) => upstream_err(e),
-    }
+    let (movies, tv) = match (movies, tv) {
+        (Ok(movies), Ok(tv)) => (movies, tv),
+        (Err(e), _) => return upstream_err(e),
+        (_, Err(e)) => return upstream_err(e),
+    };
+    (StatusCode::OK, Json(json!({ "movies": movies, "tv": tv }))).into_response()
 }
 
 pub async fn trending(State(state): State<AppState>) -> impl IntoResponse {
-    let (movies, tv) = tokio::join!(tmdb::trending(&state.http), tmdb::trending_tv(&state.http));
-    match (movies, tv) {
-        (Ok(movies), Ok(tv)) => {
-            (StatusCode::OK, Json(json!({ "movies": movies, "tv": tv }))).into_response()
+    let (movies, tv) = tokio::join!(
+        catalogue::listing_items(&state, MediaKind::Movie, Listing::Trending),
+        catalogue::listing_items(&state, MediaKind::Tv, Listing::Trending),
+    );
+    // One medium failing must not empty the whole page: the other rail still
+    // has usable data.
+    let (movies, tv, error) = match (movies, tv) {
+        (Ok(movies), Ok(tv)) => (movies, tv, None),
+        (Err(e), Ok(tv)) => (Vec::new(), tv, Some(e)),
+        (Ok(movies), Err(e)) => (movies, Vec::new(), Some(e)),
+        (Err(e), Err(_)) => return upstream_err(e),
+    };
+    if let Some(error) = error {
+        if movies.is_empty() && tv.is_empty() {
+            return upstream_err(error);
         }
-        (Err(e), _) => upstream_err(e),
-        (_, Err(e)) => upstream_err(e),
+        tracing::warn!("trending fallback partially failed: {error}");
     }
+    (StatusCode::OK, Json(json!({ "movies": movies, "tv": tv }))).into_response()
 }
 
 pub async fn tv_episodes(State(state): State<AppState>, Query(q): Query<QId>) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    if id == 0.0 || id.is_nan() {
-        return bad_request("id required");
-    }
-    match tmdb::tv_total_episodes(&state.http, &js_int_str(id)).await {
+    let id = match parse_media_id(q.id.as_deref(), "id required") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
+    };
+    match catalogue::total_episodes(&state, &id).await {
         Ok(total) => (StatusCode::OK, Json(json!({ "total": total }))).into_response(),
         Err(e) => upstream_err(e),
     }
 }
 
 pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> impl IntoResponse {
-    let id = q.id.as_deref().map_or(0.0, js_number);
-    if !id.is_finite() || id.fract() != 0.0 || id <= 0.0 {
-        return bad_request("invalid params");
-    }
-    let is_tv = q.typ.as_deref() == Some("tv");
+    let id = match parse_media_id(q.id.as_deref(), "invalid params") {
+        Ok(id) => id,
+        Err(message) => return bad_request(message),
+    };
+    let kind = media_kind(q.typ.as_deref());
     let season = q.season.as_deref().filter(|s| !s.is_empty()).map(js_number);
     let episode = q
         .episode
@@ -321,7 +328,7 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
         .filter(|s| !s.is_empty())
         .map(js_number);
     let is_int = |v: f64| v.is_finite() && v.fract() == 0.0;
-    if is_tv {
+    if kind == MediaKind::Tv {
         match (season, episode) {
             (Some(s), Some(e)) if is_int(s) && is_int(e) && s >= 1.0 && e >= 1.0 => {}
             _ => return bad_request("invalid params"),
@@ -330,12 +337,18 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
         return bad_request("invalid params");
     }
 
-    let typ = if is_tv { "tv" } else { "movie" };
-    let path_id = js_int_str(id);
+    // Stream providers only understand numeric TMDB IDs, so an alternative
+    // identity is bridged to one before playback is attempted.
+    let tmdb_id = match catalogue::resolve_tmdb_id(&state, kind, &id).await {
+        Ok(tmdb_id) => tmdb_id,
+        Err(e) => return upstream_err(e),
+    };
+
+    let typ = if kind == MediaKind::Tv { "tv" } else { "movie" };
     // Best-effort title/poster — not found just means fallback values.
     let mut title = String::new();
     let mut poster = Value::Null;
-    if let Ok(d) = tmdb::details(&state.http, is_tv, &path_id).await {
+    if let Ok(d) = catalogue::details(&state, kind, &id).await {
         title = d["title"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -347,7 +360,7 @@ pub async fn stream(State(state): State<AppState>, Query(q): Query<QStream>) -> 
 
     match get_movie_stream(
         &state.http,
-        id as u32,
+        tmdb_id,
         typ,
         season.map(|v| v as i64),
         episode.map(|v| v as i64),

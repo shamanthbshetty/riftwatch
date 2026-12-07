@@ -8,18 +8,27 @@ use serde_json::json;
 use std::net::SocketAddr;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
+use providers::ProviderConfig;
+use upstream::Upstream;
+
 mod allanime_client;
 mod anilist;
+mod catalogue;
 mod config;
+mod genre;
 mod logging;
+mod media_alias;
+mod media_id;
 mod media_probe;
 mod movie_providers;
+mod providers;
 mod routes;
 mod safe_url;
 mod scrapers;
 mod subtitles;
 mod title_score;
 mod tmdb;
+mod upstream;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -32,6 +41,10 @@ pub struct AppState {
     /// looked like an endless buffering stall). Idle reads are still bounded so
     /// a dead connection cannot hang a player forever.
     pub http_stream: reqwest::Client,
+    /// Shared provider client with per-service pacing, retries and caches.
+    pub upstream: Upstream,
+    /// Configurable independent metadata provider endpoints.
+    pub providers: ProviderConfig,
 }
 
 // Desktop app: a handful of worker threads is plenty and keeps idle CPU/memory low.
@@ -40,6 +53,7 @@ async fn main() {
     config::load_env();
     logging::init();
     anilist::memo_load();
+    media_alias::load();
 
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
@@ -64,6 +78,8 @@ async fn main() {
         .expect("http stream client");
 
     let state = AppState {
+        upstream: Upstream::new(client.clone()),
+        providers: ProviderConfig::from_env(),
         http: client,
         http_safe: client_safe,
         http_stream: client_stream,
@@ -102,6 +118,11 @@ async fn main() {
         .route("/api/movies/videos", get(routes::movies_api::videos))
         .route("/api/movies/trailer", get(routes::movies_api::trailer))
         .route("/api/movies/stream", get(routes::movies_api::stream))
+        // Upstream calls the webview cannot make itself. Routing them through
+        // the sidecar keeps the browser origin out of the picture and gives
+        // them the shared pacing, caching and circuit breaking.
+        .route("/api/skip-times", get(routes::skip_times::handler))
+        .route("/api/releases/latest", get(routes::releases::handler))
         // Anime discovery JSON API (was Next.js route handlers)
         .route("/api/health", get(routes::anime_api::health))
         .route("/api/jikan-anime", get(routes::anime_api::jikan_anime))
@@ -150,8 +171,24 @@ async fn main() {
     axum::serve(listener, app).await.unwrap();
 }
 
-async fn health(State(_state): State<AppState>) -> impl IntoResponse {
-    Json(json!({ "ok": true }))
+async fn health(State(state): State<AppState>) -> impl IntoResponse {
+    // The catalogue configuration is part of the diagnostics: a user whose
+    // movies are empty needs to know whether TMDB is configured and which
+    // independent providers are standing in for it. No secret is exposed.
+    let tmdb_configured = !config::env_str("TMDB_API_KEY", "").is_empty();
+    Json(json!({
+        "ok": true,
+        "catalogue": {
+            "tmdb": tmdb_configured,
+            "primary": if tmdb_configured { "tmdb" } else { "cinemeta" },
+            "fallbacks": ["cinemeta", "tvmaze", "wikidata"],
+            "providers": {
+                "cinemeta": state.providers.cinemeta_base,
+                "tvmaze": state.providers.tvmaze_base,
+                "wikidata": state.providers.wikidata_base,
+            },
+        },
+    }))
 }
 
 async fn log_path() -> impl IntoResponse {
