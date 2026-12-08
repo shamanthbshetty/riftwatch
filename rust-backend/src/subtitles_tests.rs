@@ -50,3 +50,27 @@ fn cue_detection() {
     assert!(!body_has_cues("WEBVTT\n\n"));
     assert!(!body_has_cues(""));
 }
+
+#[test]
+fn thumbnail_sprites_are_not_subtitles() {
+    // The provider's scrub-preview VTT has timings, so the plain cue check
+    // accepts it — but every cue is an image URL, not caption text.
+    let sprite = "WEBVTT\n\nNOTE This is a thumbnail VTT file\n\n\
+                  00:00:00.000 --> 00:00:05.000\n\
+                  thumbnails/sprite_0.webp#xywh=0,0,160,90\n\n\
+                  00:00:05.000 --> 00:00:10.000\n\
+                  thumbnails/sprite_0.webp#xywh=160,0,160,90\n";
+    assert!(body_has_cues(sprite));
+    assert!(body_is_thumbnail_vtt(sprite));
+
+    // A real subtitle with a palette/position cue must stay.
+    let real = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Roger>Hello there";
+    assert!(!body_is_thumbnail_vtt(real));
+
+    assert!(url_is_thumbnail_vtt(
+        "https://host/anime/show/preview/thumbnails.vtt"
+    ));
+    assert!(!url_is_thumbnail_vtt(
+        "https://host/anime/show/subtitles/eng-2.vtt"
+    ));
+}

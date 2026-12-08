@@ -254,6 +254,29 @@ fn body_has_cues(body: &str) -> bool {
     body.contains("Dialogue:") // ASS
 }
 
+/// True when a VTT file is a thumbnail sprite sheet rather than captions.
+///
+/// Some providers attach a `thumbnails.vtt` alongside the real subtitle
+/// track. It passes the cue check above (it has timings), but every cue is
+/// an image URL with a `#xywh=` crop fragment, so selecting it in the
+/// player shows nothing. It is used by the scrub preview, not by CC.
+fn body_is_thumbnail_vtt(body: &str) -> bool {
+    let lower = body.to_ascii_lowercase();
+    if lower.contains("thumbnail vtt") || lower.contains("note this is a thumbnail") {
+        return true;
+    }
+    body.lines().any(|line| {
+        let line = line.trim();
+        !line.is_empty() && !line.contains("-->") && line.to_ascii_lowercase().contains("#xywh=")
+    })
+}
+
+/// The same check without a fetch, for the common `/preview/thumbnails.vtt`
+/// name the sprite sheets use.
+fn url_is_thumbnail_vtt(url: &str) -> bool {
+    url.to_ascii_lowercase().contains("thumbnails.vtt")
+}
+
 /// Check whether a candidate track is usable.
 ///
 /// The conservative rule: a track is only reported as broken when we managed
@@ -261,7 +284,7 @@ fn body_has_cues(body: &str) -> bool {
 /// (timeout, DNS blip, upstream 500) we keep the track — we could not prove
 /// it is dead, and the proxy may well succeed later.
 async fn track_works(client: &reqwest::Client, track: &RawTrack) -> bool {
-    if track.url.is_empty() {
+    if track.url.is_empty() || url_is_thumbnail_vtt(&track.url) {
         return false;
     }
     // Only probe URLs we are willing to fetch ourselves. Anything else is
@@ -291,6 +314,12 @@ async fn track_works(client: &reqwest::Client, track: &RawTrack) -> bool {
         Ok(Err(_)) => return true,
         Err(_) => return true,
     };
+    // Exclude thumbnail sprites even though they have timings: they are the
+    // scrub-preview sheet, not a caption track.
+    if body_is_thumbnail_vtt(&body) {
+        tracing::debug!(url = %track.url, "dropping subtitle track: thumbnail sprite, not captions");
+        return false;
+    }
     body_has_cues(&body)
 }
 
