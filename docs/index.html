@@ -81,8 +81,8 @@
     .head nav{display:flex;gap:30px;font-size:14px;color:var(--fog)}
     .head nav a{transition:color .25s}
     .head nav a:hover{color:var(--paper)}
-    .head-cta{background:none;border:0;border-bottom:1px solid var(--signal);color:var(--signal);font:500 14px/1.4 'Satoshi',sans-serif;padding:0 0 3px;cursor:pointer}
-    .head-cta:hover{color:var(--glow);border-color:var(--glow)}
+    .head-cta{background:rgba(225,29,72,.08);border:1px solid transparent;border-radius:4px;color:var(--signal);font:500 14px/1.4 'Satoshi',sans-serif;padding:9px 15px;cursor:pointer;transition:background .3s var(--ease),color .3s,transform .3s var(--ease)}
+    .head-cta:hover{background:var(--signal);color:#fff;transform:translateY(-2px)}
 
     /* hero */
     .hero{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:128px 0 72px;overflow:hidden}
@@ -98,8 +98,8 @@
     .btn{display:inline-flex;align-items:center;justify-content:center;background:var(--signal);color:#fff;border:0;border-radius:4px;padding:17px 30px;font:700 15px/1 'Satoshi',sans-serif;letter-spacing:.005em;cursor:pointer;transition:transform .35s var(--ease),box-shadow .35s var(--ease),background .35s var(--ease)}
     .btn:hover{background:var(--glow);transform:translateY(-3px);box-shadow:0 18px 40px -14px rgba(255,92,122,.75)}
     .btn:active{transform:translateY(-1px)}
-    .text-link{font-size:14px;color:var(--fog);border-bottom:1px solid var(--line);padding-bottom:3px;transition:color .25s,border-color .25s}
-    .text-link:hover{color:var(--paper);border-color:var(--paper)}
+    .text-link{font-size:14px;color:var(--fog);transition:color .25s,transform .3s var(--ease)}
+    .text-link:hover{color:var(--paper);transform:translateX(3px)}
 
     .hero-stage{position:relative;animation:fade 1.1s var(--ease) .3s both}
     .halo{position:absolute;inset:8% -6% -8% 8%;background:radial-gradient(60% 60% at 50% 50%,rgba(225,29,72,.3),transparent 70%);filter:blur(52px);pointer-events:none}
@@ -120,14 +120,14 @@
     .platform+.platform{padding-left:30px;border-left:1px solid var(--line)}
     .platform h3{font-family:'Clash Display',sans-serif;font-weight:600;font-size:22px;letter-spacing:-.025em;margin:0 0 10px}
     .platform p{color:var(--fog);font-size:14px;margin:0 0 18px}
-    .platform .quiet{font-size:14px;color:var(--paper);border-bottom:1px solid var(--signal);padding-bottom:2px;transition:color .25s,border-color .25s}
-    .platform .quiet:hover{color:var(--glow);border-color:var(--glow)}
-    .platform .quiet+.quiet{margin-left:22px}
+    .platform .quiet{display:inline-block;font-size:13px;color:var(--paper);background:rgba(225,29,72,.07);border:1px solid var(--line);border-radius:4px;padding:8px 13px;transition:color .25s,background .3s,border-color .3s,transform .3s var(--ease)}
+    .platform .quiet:hover{color:#fff;background:var(--signal);border-color:var(--signal);transform:translateY(-2px)}
+    .platform .quiet+.quiet{margin-left:10px}
     .platform code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--ink);border:1px solid var(--line);border-radius:3px;padding:9px 11px;display:inline-block;color:var(--paper);font-size:12.5px;max-width:100%;overflow-wrap:anywhere}
     .guides{margin-top:56px;display:grid;grid-template-columns:1fr 1fr;gap:40px;color:var(--fog);font-size:13.5px}
     .guides p{margin:0}
-    .guides a{border-bottom:1px solid var(--line);color:var(--paper)}
-    .guides a:hover{border-color:var(--paper)}
+    .guides a{color:var(--paper);border-radius:2px;transition:color .25s,background .25s,transform .3s var(--ease)}
+    .guides a:hover{color:var(--glow);background:rgba(225,29,72,.1);transform:translateX(2px)}
 
     /* using */
     .features{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
@@ -164,8 +164,8 @@
     .closing-inner{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
     .closing h2{font-family:'Clash Display',sans-serif;font-weight:700;font-size:clamp(2.6rem,5.4vw,5rem);line-height:.95;letter-spacing:-.05em;margin:0}
     footer{border-top:1px solid var(--line);padding:28px 0 44px;color:var(--fog);font-size:13px}
-    footer a{border-bottom:1px solid var(--line)}
-    footer a:hover{border-color:var(--paper);color:var(--paper)}
+    footer a{border-radius:2px;transition:color .25s,background .25s}
+    footer a:hover{color:var(--paper);background:rgba(255,255,255,.07)}
 
     @keyframes rise{from{transform:translateY(108%)}to{transform:translateY(0)}}
     @keyframes fade{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
