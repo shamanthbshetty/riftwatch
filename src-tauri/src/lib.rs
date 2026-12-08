@@ -3,7 +3,7 @@ use std::time::Duration;
 use tauri::http::{header, Response, StatusCode};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Position, RunEvent, Size,
-    WindowEvent,
+    WebviewWindow, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -368,29 +368,78 @@ fn restore_window_state(app: &AppHandle) {
     let Ok(saved) = serde_json::from_slice::<SavedWindow>(&bytes) else {
         return;
     };
-    if let Some(window) = app.get_webview_window("main") {
-        // We saved outer pixels; convert back to logical coordinates so DPI
-        // scaling cannot inflate the window on restore.
-        let _ = window.set_position(Position::Physical(PhysicalPosition {
-            x: saved.x as i32,
-            y: saved.y as i32,
-        }));
-        // `saved.width/height` are the logical *inner* size; set_size uses
-        // inner dimensions too, so the window frame is added exactly once.
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // A minimized window is reported at (-32000, -32000) with a zero inner
+    // size, and a window that was on a monitor which is no longer attached
+    // sits outside every screen. Restoring either one would open the app
+    // where nobody can see it, so fall back to a centered window instead.
+    if !is_usable_window_state(&saved) || !is_on_a_screen(&window, &saved) {
+        let _ = window.center();
         let _ = window.set_size(Size::Logical(LogicalSize {
-            width: saved.width,
-            height: saved.height,
+            width: 1180.0,
+            height: 700.0,
         }));
+        return;
     }
+    // We saved outer pixels; convert back to logical coordinates so DPI
+    // scaling cannot inflate the window on restore.
+    let _ = window.set_position(Position::Physical(PhysicalPosition {
+        x: saved.x as i32,
+        y: saved.y as i32,
+    }));
+    // `saved.width/height` are the logical *inner* size; set_size uses
+    // inner dimensions too, so the window frame is added exactly once.
+    let _ = window.set_size(Size::Logical(LogicalSize {
+        width: saved.width,
+        height: saved.height,
+    }));
+}
+
+/// True when the saved rectangle describes a window a person could use.
+fn is_usable_window_state(saved: &SavedWindow) -> bool {
+    saved.width >= 320.0 && saved.height >= 240.0 && saved.x > -10_000.0 && saved.y > -10_000.0
+}
+
+/// True when the saved position still lands on one of the attached screens.
+fn is_on_a_screen(window: &WebviewWindow, saved: &SavedWindow) -> bool {
+    let Ok(monitors) = window.available_monitors() else {
+        return true;
+    };
+    if monitors.is_empty() {
+        return true;
+    }
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let width = saved.width * scale;
+    let height = saved.height * scale;
+    monitors.iter().any(|monitor| {
+        let position = monitor.position();
+        let size = monitor.size();
+        let left = position.x as f64;
+        let top = position.y as f64;
+        let right = left + size.width as f64;
+        let bottom = top + size.height as f64;
+        saved.x < right && saved.x + width > left && saved.y < bottom && saved.y + height > top
+    })
 }
 
 fn save_window_state(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    // A minimized window has no meaningful geometry: Windows reports a zero
+    // inner size and an off-screen position. Saving that would make the next
+    // launch open the app invisibly.
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) else {
         return;
     };
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
     let scale = window.scale_factor().unwrap_or(1.0);
     let saved = SavedWindow {
         x: position.x as f64,

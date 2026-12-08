@@ -13,6 +13,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [0.3.17] - 2026-12-08
 
 ### Fixed
+- **The app no longer opens invisibly**: if RiftWatch was closed while it was minimized, the saved window position pointed off-screen with a zero size, so the next launch showed nothing at all — the app was running in the background with no window. The window state is now only saved when the window really has a size, and a position that is not on any screen falls back to a centered window.
 - **Dubbed episodes now have subtitles**: the watch page used to turn captions off whenever you chose dub, even when the provider sent a real English track. Captions now auto-select the best English track in every mode, just like sub episodes and movies — you can still turn them off in the Subtitles tab.
 - **The fake "Subtitles" track is gone**: some providers ship a thumbnail sprite sheet next to the real subtitle file. It had timing lines, so it appeared as a second caption track but showed nothing when selected. Those sprite files are now filtered out, leaving only real subtitles.
 - **The buffering wheel no longer sits on live video**: a network hiccup or a browser "stalled" event could leave the spinner on screen while the episode kept playing. A moving playhead now clears it, and "stalled" no longer triggers the recovery ladder.
