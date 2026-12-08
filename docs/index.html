@@ -204,8 +204,8 @@
       var API = 'https://api.github.com/repos/shamanthbshetty/riftwatch/releases/latest';
       var RELEASES = 'https://github.com/shamanthbshetty/riftwatch/releases/latest';
 
-      // Asset names carry the version, so never hardcode them: a link that
-      // said 0.3.4 was a 404 for every release after it. Match the shape of
+      // Asset names carry the version, so never hardcode them — a pinned
+      // filename 404s as soon as a new release ships. Match the shape of
       // the name against whatever the latest release actually contains.
       function matches(platform, url) {
         var name = decodeURIComponent(url.split('/').pop());
