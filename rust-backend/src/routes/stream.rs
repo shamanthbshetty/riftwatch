@@ -564,6 +564,9 @@ async fn resolve_sources(
     if !healthy.is_empty() {
         sources = healthy;
     }
+    // Label the surviving servers for the player. `sourceName` remains the
+    // stable identity underneath, so a remembered provider still resolves.
+    crate::routes::brand_sources(&mut sources);
     Ok(sources)
 }
 

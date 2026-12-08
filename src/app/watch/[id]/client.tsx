@@ -314,14 +314,15 @@ function WatchContent() {
   }, [streamKey, episodeKey]);
 
   function selectSource(index: number) {
-    const name = sources[index]?.sourceName;
+    const source = sources[index];
+    const name = source?.sourceName;
     if (name) {
       currentSourceRef.current = { name, episodeKey };
       rememberSource(name, index);
     }
     setStream((prev) => (prev && prev.key === streamKey ? { ...prev, selection: index } : prev));
     setFailedKey(null);
-    if (index !== selectedSource && name) toast(`Playing from ${name}`);
+    if (index !== selectedSource && source) toast(`Playing from ${source.displayName ?? source.sourceName}`);
   }
 
   // History is written when playback ACTUALLY starts, not when metadata
@@ -612,7 +613,7 @@ function WatchContent() {
                     : "bg-surface text-text-muted hover:bg-surface-hover hover:text-foreground"
                 }`}
               >
-                {s.sourceName}
+                {s.displayName ?? s.sourceName}
               </button>
             ))}
           </div>

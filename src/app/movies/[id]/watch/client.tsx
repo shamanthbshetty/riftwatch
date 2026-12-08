@@ -34,7 +34,10 @@ interface Season {
 }
 
 interface StreamSource {
+  /** Stable provider identity — used by saved preferences, never shown. */
   name: string;
+  /** RiftWatch-branded label shown on the Server buttons. */
+  displayName?: string;
   streamUrl?: string;
   embedUrl?: string;
   source: string;
@@ -136,14 +139,15 @@ export default function MovieWatchPage() {
   const seasons = type === "tv" && seasonsState?.key === `${id}|${type}` ? seasonsState.list : EMPTY_SEASONS;
 
   function selectSource(index: number) {
-    const name = sources[index]?.name;
+    const source = sources[index];
+    const name = source?.name;
     if (name) {
       selectedNameRef.current = name;
       rememberSource(name, index, MOVIE_SOURCE_PREF_KEY);
     }
     setSelection({ key: episodeKey, index });
     setFailedKey(null);
-    if (index !== selectedSource && name) toast(`Playing from ${name}`);
+    if (index !== selectedSource && source) toast(`Playing from ${source.displayName ?? source.name}`);
   }
 
   function addWithStatus(status: WatchStatus) {
@@ -412,7 +416,7 @@ export default function MovieWatchPage() {
                     : "bg-surface text-text-muted hover:bg-surface-hover hover:text-foreground"
                 }`}
               >
-                {s.name}
+                {s.displayName ?? s.name}
               </button>
             ))}
           </div>

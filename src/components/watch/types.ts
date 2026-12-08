@@ -1,7 +1,10 @@
 // Shared types for the anime watch page.
 
 export interface Source {
+  /** Stable provider identity — used by saved preferences, never shown. */
   sourceName: string;
+  /** RiftWatch-branded label shown on the Server buttons. */
+  displayName?: string;
   sourceUrl: string;
   type: string;
   isEmbed?: boolean;

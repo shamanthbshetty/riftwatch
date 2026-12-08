@@ -350,6 +350,9 @@ pub async fn get_movie_stream(
         }));
     }
 
+    // The provider `name` stays as the stable identity; the player shows the
+    // branded label from `displayName` on its Server buttons.
+    crate::routes::brand_sources(&mut sources);
     Ok(json!({ "sources": sources, "subtitles": subtitles }))
 }
 
