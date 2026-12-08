@@ -53,6 +53,22 @@ describe("VideoPlayer", () => {
     expect(screen.getByLabelText("Toggle subtitles")).toBeEnabled();
   });
 
+  it("starts with a caption track selected, even when English is not first", () => {
+    render(
+      <VideoPlayer
+        src={MP4}
+        subtitles={[
+          { label: "Arabic", url: "ar.vtt", srclang: "ar" },
+          { label: "English", url: "en.vtt", srclang: "en" },
+        ]}
+      />,
+    );
+
+    // Captions are on by default for every mode, including dubbed episodes.
+    // The red CC icon is how the control bar reports an active track.
+    expect(screen.getByLabelText("Toggle subtitles")).toHaveClass("text-red-500");
+  });
+
   it("opens the settings panel with quality, speed and subtitles", () => {
     render(<VideoPlayer src={MP4} />);
 

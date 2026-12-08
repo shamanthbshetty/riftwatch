@@ -15,21 +15,15 @@ export interface UseCaptionSyncOptions {
   subtitlesKey: string;
   /** Index of the track to auto-select when the user has not chosen one. */
   autoCaptionIdx: number;
-  /** Start with captions off (dub sources usually carry their own subs). */
-  defaultOff: boolean;
 }
 
-export function useCaptionSync({
-  videoRef,
-  subtitles,
-  subtitlesKey,
-  autoCaptionIdx,
-  defaultOff,
-}: UseCaptionSyncOptions) {
-  // The user's explicit caption choice (null = default, first track). All
-  // DOM application happens in the sync effect below; this is state-only so
-  // chip highlight, CC button and overlay stay derived and consistent.
-  const [captionChoice, setCaptionChoice] = useState<number | null>(defaultOff ? -1 : null);
+export function useCaptionSync({ videoRef, subtitles, subtitlesKey, autoCaptionIdx }: UseCaptionSyncOptions) {
+  // The user's explicit caption choice (null = auto-select the best track).
+  // All DOM application happens in the sync effect below; this is state-only
+  // so the chip highlight, CC button and overlay stay derived and consistent.
+  // DUB episodes get captions too — the auto picker chooses an English track
+  // when one is available, whether the audio is Japanese or English.
+  const [captionChoice, setCaptionChoice] = useState<number | null>(null);
   const [cueText, setCueText] = useState<string | null>(null);
   // Subtitle sync correction in seconds (positive = subs later). Fine-tuned
   // from the settings panel; sources occasionally ship VTTs offset from the

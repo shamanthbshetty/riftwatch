@@ -27,7 +27,6 @@ export default function VideoPlayer({
   skipIntro,
   skipOutro,
   autoSkip,
-  subtitlesDefaultOff,
   audioTrack,
   storageKey,
   nextLabel,
@@ -150,7 +149,6 @@ export default function VideoPlayer({
     subtitles,
     subtitlesKey,
     autoCaptionIdx,
-    defaultOff: !!subtitlesDefaultOff,
   });
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */

@@ -34,8 +34,6 @@ export interface VideoPlayerProps {
   skipIntro?: { start: number; end: number } | null;
   skipOutro?: { start: number; end: number } | null;
   autoSkip?: boolean;
-  /** Dub sources often carry English subs; start with captions off. */
-  subtitlesDefaultOff?: boolean;
   /** HLS audio rendition to select (e.g. "en" for a real English dub track). */
   audioTrack?: string;
 }

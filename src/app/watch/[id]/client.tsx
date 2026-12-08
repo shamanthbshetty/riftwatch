@@ -587,7 +587,6 @@ function WatchContent() {
               skipOutro={sources[selectedSource]?.outro ?? skip?.outro ?? null}
               audioTrack={sources[selectedSource]?.audioTrack}
               autoSkip={autoSkipOn}
-              subtitlesDefaultOff={mode === "dub"}
             />
           ))
         )}
