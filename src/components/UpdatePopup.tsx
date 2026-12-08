@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import {
   cancelInstall,
   checkForUpdate,
@@ -20,15 +21,57 @@ function formatBytes(bytes: number): string {
 }
 
 /**
+ * True while the user is watching something: on a watch page, or with a
+ * video actually playing anywhere in the app.
+ *
+ * The update offer must never take the screen away from them, so in this
+ * state it collapses to a single quiet bullet in the corner.
+ */
+function useWatching(): boolean {
+  const pathname = usePathname() ?? "";
+  const onWatchPage = pathname.startsWith("/watch/") || /^\/movies\/[^/]+\/watch/.test(pathname);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const evaluate = () => {
+      for (const video of document.querySelectorAll("video")) {
+        if (!video.paused && !video.ended && video.currentTime > 0) {
+          setPlaying(true);
+          return;
+        }
+      }
+      setPlaying(false);
+    };
+    evaluate();
+    // `play`/`pause` do not bubble, but a capture listener still sees them.
+    document.addEventListener("play", evaluate, true);
+    document.addEventListener("pause", evaluate, true);
+    document.addEventListener("ended", evaluate, true);
+    const timer = window.setInterval(evaluate, 3000);
+    return () => {
+      document.removeEventListener("play", evaluate, true);
+      document.removeEventListener("pause", evaluate, true);
+      document.removeEventListener("ended", evaluate, true);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  return onWatchPage || playing;
+}
+
+/**
  * In-app update prompt. Replaces Tauri's native dialog.
  *
  * It is deliberately a small non-blocking card in the corner rather than a
  * full-screen modal: installing an update replaces the running application,
  * so it must never be one stray click away, and the prompt must not take the
- * app away from the user while they are watching something.
+ * app away from the user while they are watching something. While something
+ * is playing the whole card collapses to one icon until they ask for it.
  */
 export default function UpdatePopup() {
   const status = useSyncExternalStore(subscribeUpdate, getUpdateSnapshot, getUpdateSnapshot);
+  const watching = useWatching();
+  const [open, setOpen] = useState(false);
 
   // One quiet check shortly after startup. Settings has its own explicit
   // "Check now", and a "Later" dismissal lasts for this session only.
@@ -39,6 +82,13 @@ export default function UpdatePopup() {
     }, 2500);
     return () => clearTimeout(t);
   }, []);
+
+  // The offer only exists for this session — a closed card is folded away
+  // together with it.
+  const closeCard = () => {
+    setOpen(false);
+    if (!watching) dismissUpdate();
+  };
 
   if (status.kind === "idle" || status.kind === "checking" || status.kind === "none") {
     return null;
@@ -113,6 +163,39 @@ export default function UpdatePopup() {
 
   // ---- update on offer ----------------------------------------------------
   const { info, confirm } = status;
+
+  // Watching something: the offer is just a bullet in the corner. The card
+  // only comes back when they click it (or confirm the install).
+  if (watching && !open && !confirm) {
+    return (
+      <div className="fixed bottom-6 left-6 z-[95]">
+        <button
+          type="button"
+          data-testid="update-bullet"
+          aria-label={`Update available: RiftWatch ${info.version}`}
+          title={`RiftWatch ${info.version} is ready to install`}
+          onClick={() => setOpen(true)}
+          className="relative flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface/90 text-accent shadow-2xl shadow-black/40 backdrop-blur-xl transition duration-300 hover:scale-110 hover:border-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <svg
+            className="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" />
+          </svg>
+          <span
+            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-accent ring-2 ring-surface"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+    );
+  }
+
   const notes = info.notes ? formatNotes(info.notes) : "";
 
   return (
@@ -169,7 +252,9 @@ export default function UpdatePopup() {
             <>
               <button
                 type="button"
-                onClick={dismissUpdate}
+                // While something is playing "Later" only folds the card back
+                // into the corner icon — the offer stays within reach.
+                onClick={closeCard}
                 className="rounded-lg border border-border bg-surface-hover px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:text-foreground"
               >
                 Later
