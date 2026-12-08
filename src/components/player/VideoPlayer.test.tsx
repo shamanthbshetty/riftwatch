@@ -144,4 +144,23 @@ describe("VideoPlayer", () => {
     rerender(<VideoPlayer src={MP4} onDownload={() => {}} />);
     expect(screen.getByLabelText("Download episode")).toBeInTheDocument();
   });
+
+  it("clears the buffering wheel once the playhead is moving again", () => {
+    const { container } = render(<VideoPlayer src={MP4} />);
+    // The first <video> is the offscreen scrub-thumbnail decoder.
+    const video = container.querySelectorAll("video")[1];
+
+    // A brief network hiccup shows the wheel.
+    fireEvent.waiting(video);
+    expect(screen.getByRole("status", { name: "Buffering" })).toBeInTheDocument();
+
+    // The stream recovered without a fresh `playing` event, but the clock is
+    // advancing — the wheel must not sit on top of live video.
+    Object.defineProperty(video, "paused", { value: false, configurable: true });
+    Object.defineProperty(video, "readyState", { value: 4, configurable: true });
+    Object.defineProperty(video, "seeking", { value: false, configurable: true });
+    fireEvent.timeUpdate(video);
+
+    expect(screen.queryByRole("status", { name: "Buffering" })).not.toBeInTheDocument();
+  });
 });

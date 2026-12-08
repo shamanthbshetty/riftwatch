@@ -89,6 +89,11 @@ export function useVideoEvents({
 
     const pushTime = () => {
       if (!scrubRef.current) setCurrentTime(v.currentTime);
+      // A moving playhead is proof that the stream is playing, whatever a
+      // waiting/stalled event may have said a moment ago. Clear a spinner
+      // left behind by a network hiccup that recovered without a new
+      // `playing` event — otherwise the wheel sits on top of live video.
+      if (!v.paused && !v.seeking && v.readyState >= 2) setBuffering(false);
       // Throttled resume-position save (every 5s) so a refresh/crash mid-episode
       // still lets "Continue Watching" reopen at the right spot.
       const key = storageKeyRef.current;
@@ -147,14 +152,14 @@ export function useVideoEvents({
       restoredRef.current = true;
     };
     const onWaiting = () => {
-      setBuffering(true);
-      clearStallTimer();
       const v0 = videoRef.current;
       if (!v0) return;
-      // A paused player does not need a reconnect. The ladder would fire while
-      // the user watches a still frame and hand the episode to another server
-      // for no reason at all.
+      // A paused player does not need a reconnect or a spinner. The ladder
+      // would fire while the user watches a still frame and hand the episode
+      // to another server for no reason at all.
       if (v0.paused) return;
+      setBuffering(true);
+      clearStallTimer();
       stallStartRef.current = { pos: v0.currentTime, attempts: 0 };
       const tryRecover = () => {
         const el = videoRef.current;
@@ -210,7 +215,8 @@ export function useVideoEvents({
       };
       stallTimerRef.current = setTimeout(tryRecover, 10000);
     };
-    const onStalled = () => onWaiting();
+    // `stalled` is a network event: the browser can fire it while the buffer
+    // is full and playback is smooth. Showing the wheel for it was wrong.
     const onReady = () => {
       setBuffering(false);
       clearStallTimer();
@@ -231,7 +237,6 @@ export function useVideoEvents({
     v.addEventListener("play", onPlay);
     v.addEventListener("pause", onPause);
     v.addEventListener("waiting", onWaiting);
-    v.addEventListener("stalled", onStalled);
     v.addEventListener("playing", onReady);
     v.addEventListener("canplay", onReady);
     v.addEventListener("seeked", onReady);
@@ -258,7 +263,6 @@ export function useVideoEvents({
       v.removeEventListener("play", onPlay);
       v.removeEventListener("pause", onPause);
       v.removeEventListener("waiting", onWaiting);
-      v.removeEventListener("stalled", onStalled);
       v.removeEventListener("playing", onReady);
       v.removeEventListener("canplay", onReady);
       v.removeEventListener("seeked", onReady);

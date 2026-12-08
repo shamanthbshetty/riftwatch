@@ -472,7 +472,11 @@ export default function VideoPlayer({
 
       {/* buffering spinner */}
       {buffering && !showError && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div
+          role="status"
+          aria-label="Buffering"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center"
+        >
           <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-red-500" />
         </div>
       )}
