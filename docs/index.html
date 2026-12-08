@@ -36,7 +36,7 @@
         "description": "Free open-source desktop app for anime, movies and TV on Windows, macOS and Linux, with sub or dub, offline downloads, watchlists and a weekly airing schedule.",
         "url": "https://shamanthbshetty.github.io/riftwatch/",
         "downloadUrl": "https://github.com/shamanthbshetty/riftwatch/releases/latest",
-        "softwareVersion": "0.3.15",
+        "softwareVersion": "0.3.16",
         "author": { "@type": "Person", "name": "Shamanth B Shetty", "url": "https://github.com/shamanthbshetty" },
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       },
@@ -150,9 +150,10 @@
     <section id="download">
       <div class="wrap">
         <h2>Get the right build</h2>
-        <div class="feature"><h3>Windows</h3><p>The NSIS installer or MSI are attached to the latest release.</p><p><a class="quiet" data-download="windows" href="https://github.com/shamanthbshetty/riftwatch/releases/latest/download/RiftWatch_0.3.4_x64-setup.exe">Download for Windows</a></p></div>
-        <div class="feature"><h3>macOS</h3><p>Use the x64 build on Intel Macs and the aarch64 build on Apple Silicon. Builds are unsigned unless notarization is configured, so you may need to right-click → Open the first time.</p><p><a class="quiet" data-download="mac-x64" href="https://github.com/shamanthbshetty/riftwatch/releases/latest/download/RiftWatch_0.3.4_x64.dmg">Download for Intel</a> &nbsp; <a class="quiet" data-download="mac-arm" href="https://github.com/shamanthbshetty/riftwatch/releases/latest/download/RiftWatch_0.3.4_aarch64.dmg">Download for Apple Silicon</a></p></div>
-        <div class="feature"><h3>Linux</h3><p>The AppImage is portable. A <code>.deb</code> and <code>.rpm</code> are available in the release too.</p><p><a class="quiet" data-download="linux" href="https://github.com/shamanthbshetty/riftwatch/releases/latest/download/RiftWatch_0.3.4_amd64.AppImage">Download AppImage</a></p></div>
+        <p class="note">The buttons above pick the right installer for your system. Use these links to choose one yourself — they always resolve to the newest release.</p>
+        <div class="feature"><h3>Windows</h3><p>The NSIS installer is attached to the latest release.</p><p><a class="quiet" data-download="windows" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download for Windows</a></p></div>
+        <div class="feature"><h3>macOS</h3><p>Use the x64 build on Intel Macs and the aarch64 build on Apple Silicon. The builds are not notarized, so macOS may say RiftWatch is damaged and refuse to open it. That is Gatekeeper quarantining an unsigned app, not a broken download. After moving RiftWatch to Applications, open Terminal and run:</p><p><code>xattr -cr /Applications/RiftWatch.app</code></p><p>Then open the app normally (or right-click → Open on the first launch). Apple Silicon also runs the Intel build through Rosetta 2 if you prefer it.</p><p><a class="quiet" data-download="mac-x64" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download for Intel</a> &nbsp; <a class="quiet" data-download="mac-arm" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download for Apple Silicon</a></p></div>
+        <div class="feature"><h3>Linux</h3><p>The AppImage is portable and needs no installation.</p><p><a class="quiet" data-download="linux" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">Download AppImage</a></p></div>
         <p class="note">All builds are attached to the <a class="quiet" href="https://github.com/shamanthbshetty/riftwatch/releases/latest">latest GitHub release</a>.</p>
         <p class="note">A web page cannot choose your save folder. To get a Save As prompt, enable &ldquo;Ask where to save each file before downloading&rdquo; in Chrome or Edge settings, or right-click a download link and choose &ldquo;Save link as&rdquo;.</p>
       </div>
@@ -184,7 +185,7 @@
         <details><summary>What can I watch?</summary><p>Anime series, anime movies, films and TV shows from public sources. It also tracks air dates and new episodes.</p></details>
         <details><summary>Can I watch offline?</summary><p>Yes. Direct MP4 files and HLS streams are saved locally.</p></details>
         <details><summary>Does RiftWatch host the videos?</summary><p>No. It finds public streams and plays them locally.</p></details>
-        <details><summary>Which systems are supported?</summary><p>Windows 10 and 11, macOS 13 and later, and Linux x64 (AppImage or .deb). macOS builds are unsigned unless notarization secrets are configured.</p></details>
+        <details><summary>Which systems are supported?</summary><p>Windows 10 and 11, macOS 13 and later, and Linux x64 (AppImage). macOS builds are not notarized: if macOS says the app is damaged, run <code>xattr -cr /Applications/RiftWatch.app</code> in Terminal and open it again.</p></details>
       </div>
     </section>
 
@@ -201,19 +202,11 @@
   <script>
     (function () {
       var API = 'https://api.github.com/repos/shamanthbshetty/riftwatch/releases/latest';
-      var FALLBACK = 'https://github.com/shamanthbshetty/riftwatch/releases/latest';
+      var RELEASES = 'https://github.com/shamanthbshetty/riftwatch/releases/latest';
 
-      function currentPlatform() {
-        var ua = navigator.userAgent || '';
-        var arch = (navigator.userAgentData && navigator.userAgentData.architecture) || '';
-        if (/Windows/i.test(ua)) return 'windows';
-        if (/Mac/i.test(ua)) {
-          return /arm|aarch64/i.test(ua) || /arm/i.test(arch) ? 'mac-arm' : 'mac-x64';
-        }
-        if (/Linux|X11/i.test(ua)) return 'linux';
-        return '';
-      }
-
+      // Asset names carry the version, so never hardcode them: a link that
+      // said 0.3.4 was a 404 for every release after it. Match the shape of
+      // the name against whatever the latest release actually contains.
       function matches(platform, url) {
         var name = decodeURIComponent(url.split('/').pop());
         if (platform === 'windows') return /-setup\.exe$/i.test(name);
@@ -223,16 +216,69 @@
         return false;
       }
 
+      // Safari on Apple Silicon still reports "Intel Mac OS X" in the UA and
+      // navigator.platform is "MacIntel" on every Mac. Chromium exposes the
+      // real architecture; the GPU renderer is the fallback for other
+      // browsers ("Apple M1", "Apple GPU" vs "Intel Iris", "Radeon").
+      function macArchitecture() {
+        var data = navigator.userAgentData;
+        var arch = (data && data.architecture) || '';
+        if (arch) return Promise.resolve(arch);
+        if (data && data.getHighEntropyValues) {
+          return data.getHighEntropyValues(['architecture'])
+            .then(function (h) { return (h && h.architecture) || ''; })
+            .catch(function () { return ''; });
+        }
+        return Promise.resolve('');
+      }
+
+      function gpuRenderer() {
+        try {
+          var canvas = document.createElement('canvas');
+          var gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+          if (!gl) return '';
+          var ext = gl.getExtension('WEBGL_debug_renderer_info');
+          return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function currentPlatform() {
+        var ua = navigator.userAgent || '';
+        if (/Windows/i.test(ua)) return Promise.resolve('windows');
+        // A phone cannot run these installers; send it to the release page.
+        if (/iPhone|iPad|iPod|Android/i.test(ua)) return Promise.resolve('');
+        if (/Mac/i.test(ua)) {
+          return macArchitecture().then(function (arch) {
+            if (/arm|aarch/i.test(arch)) return 'mac-arm';
+            if (/x86|intel/i.test(arch)) return 'mac-x64';
+            var gpu = gpuRenderer();
+            if (/apple\s*(m\d|gpu)/i.test(gpu)) return 'mac-arm';
+            if (/intel|radeon|amd|nvidia/i.test(gpu)) return 'mac-x64';
+            // Current Macs are overwhelmingly Apple Silicon; the Intel link
+            // stays one click away in the Download section.
+            return 'mac-arm';
+          });
+        }
+        if (/Linux|X11/i.test(ua)) return Promise.resolve('linux');
+        return Promise.resolve('');
+      }
+
       function download(platform) {
         if (!platform) {
-          window.location.href = FALLBACK;
+          window.location.href = RELEASES;
           return;
         }
         fetch(API)
           .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
           .then(function (release) {
             var assets = (release.assets || []).map(function (a) { return a.browser_download_url; });
-            var url = assets.filter(function (u) { return matches(platform, u); })[0] || FALLBACK;
+            var url = assets.filter(function (u) { return matches(platform, u); })[0];
+            if (!url) {
+              window.location.href = RELEASES;
+              return;
+            }
             // A real link click lets the browser handle the download prompt,
             // including its "ask where to save" dialog and prefilled filename.
             var a = document.createElement('a');
@@ -241,16 +287,20 @@
             a.click();
             a.remove();
           })
-          .catch(function () { window.location.href = FALLBACK; });
+          .catch(function () { window.location.href = RELEASES; });
       }
 
-      // Only the auto-detecting buttons need JS. The platform links are real
-      // anchors so the browser handles the Save As prompt natively.
-      Array.prototype.forEach.call(document.querySelectorAll('[data-download="auto"]'), function (el) {
+      // Every download control resolves its asset at click time: the main
+      // buttons detect the OS, the platform links use their fixed platform.
+      // The href on the links is a working fallback when JS is unavailable.
+      Array.prototype.forEach.call(document.querySelectorAll('[data-download]'), function (el) {
         el.addEventListener('click', function (e) {
+          // Leave modified clicks alone so "open in new tab" still works.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
           e.preventDefault();
           var requested = el.getAttribute('data-download');
-          download(requested === 'auto' ? currentPlatform() : requested);
+          var platform = requested === 'auto' ? currentPlatform() : Promise.resolve(requested);
+          Promise.resolve(platform).then(download);
         });
       });
     })();
