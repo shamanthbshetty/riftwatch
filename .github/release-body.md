@@ -8,6 +8,7 @@
 - The bundled JSON library was updated to a patched version after a new security advisory.
 
 ### Changed
+- **The update prompt no longer interrupts playback**: while you are watching something, the update notice shrinks to a small icon in the bottom-left corner instead of opening a card over the video. Click it when you want the release notes and the install button.
 - **Server buttons now use RiftWatch names**: Rift HD, Rift Stream, Rift Direct and so on instead of the upstream provider names. The provider underneath is unchanged, so a server you already picked is still remembered.
 - **The download page has a new look**: bold display type, a cinematic hero with a single playhead animation, and quieter links with hover effects.
 - **macOS explains how to open an unsigned app**: the download page gives the command that clears Gatekeeper's quarantine (`xattr -cr /Applications/RiftWatch.app`) instead of only suggesting a right-click.
