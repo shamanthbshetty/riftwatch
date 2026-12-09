@@ -612,7 +612,13 @@ fn dub_english_captions(sub_sources: &[Value]) -> Vec<Value> {
             let Some(upstream) = subtitle_upstream(track) else {
                 continue;
             };
-            if !seen.insert(upstream) {
+            // Prefer the content hash: the same file is often hosted by three
+            // servers under three different URLs.
+            let key = track["sha"]
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or(upstream);
+            if !seen.insert(key) {
                 continue;
             }
             let mut alternate = track.clone();

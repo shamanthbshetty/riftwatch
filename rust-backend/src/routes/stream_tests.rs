@@ -27,22 +27,23 @@ fn embed_dub_detection_handles_malformed_urls() {
 
 #[test]
 fn dub_english_captions_are_deduped_and_labelled() {
-    let track = |label: &str, lang: &str, upstream: &str| {
+    let track = |label: &str, lang: &str, sha: &str, upstream: &str| {
         json!({
             "label": label,
             "srclang": lang,
+            "sha": sha,
             "url": format!("/api/movies/subtitle-proxy?url={}", urlencoding::encode(upstream)),
         })
     };
     let sub_sources = vec![
         json!({
             "serverName": "Anikoto",
-            "subtitles": [track("English", "en", "https://sub.test/full.vtt"), track("Indonesian", "id", "https://sub.test/id.vtt")],
+            "subtitles": [track("English", "en", "same", "https://sub.test/full.vtt"), track("Indonesian", "id", "id", "https://sub.test/id.vtt")],
         }),
         json!({
             "serverName": "Aniwatch",
-            // Same file via a different server — must collapse to one option.
-            "subtitles": [track("English", "en", "https://sub.test/full.vtt"), track("English", "en", "https://sub.test/other.vtt")],
+            // Same file via a different server/URL — must collapse to one option.
+            "subtitles": [track("English", "en", "same", "https://sub.test/mirror.vtt"), track("English", "en", "other", "https://sub.test/other.vtt")],
         }),
     ];
 

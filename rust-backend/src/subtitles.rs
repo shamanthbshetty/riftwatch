@@ -404,12 +404,20 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
             .collect()
     };
 
-    let mut kept: Vec<(RawTrack, u8, String, bool)> = Vec::new();
+    let mut kept: Vec<(RawTrack, u8, String, bool, Option<String>)> = Vec::new();
     for (track, probed) in tracks.into_iter().zip(probes) {
         let body = match probed {
             TrackProbe::Rejected => continue,
             TrackProbe::Usable(body) => body,
         };
+        // Servers often host the same subtitle file under different URLs. A
+        // content hash lets the stream route collapse those duplicates.
+        let hash = body.as_deref().map(|body| {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            body.as_bytes().hash(&mut hasher);
+            format!("{:016x}", hasher.finish())
+        });
         let mut tag = track.srclang();
         let mut detected = false;
         // A provider can send a perfectly good English file whose label is
@@ -424,14 +432,14 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
             }
         }
         let rank = priority(&tag, &track.label);
-        kept.push((track, rank, tag, detected));
+        kept.push((track, rank, tag, detected, hash));
     }
 
     // Stable sort: provider order is preserved within a tier.
-    kept.sort_by_key(|(_, rank, _, _)| *rank);
+    kept.sort_by_key(|(_, rank, _, _, _)| *rank);
 
     kept.into_iter()
-        .map(|(track, _, tag, detected)| {
+        .map(|(track, _, tag, detected, hash)| {
             let label = if detected {
                 "English (detected)".to_string()
             } else {
@@ -448,6 +456,7 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
                 "label": label,
                 "url": proxy,
                 "srclang": tag,
+                "sha": hash,
             })
         })
         .collect()
