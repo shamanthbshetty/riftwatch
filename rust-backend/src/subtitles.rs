@@ -277,20 +277,29 @@ fn url_is_thumbnail_vtt(url: &str) -> bool {
     url.to_ascii_lowercase().contains("thumbnails.vtt")
 }
 
+/// What probing a candidate subtitle file found out about it.
+enum TrackProbe {
+    /// Provably not a caption track — drop it.
+    Rejected,
+    /// Usable. The downloaded body is kept when we managed to fetch it, so
+    /// language can be detected from the text instead of a garbled label.
+    Usable(Option<String>),
+}
+
 /// Check whether a candidate track is usable.
 ///
 /// The conservative rule: a track is only reported as broken when we managed
 /// to download it and it turned out to have no cues. If the fetch fails
 /// (timeout, DNS blip, upstream 500) we keep the track — we could not prove
 /// it is dead, and the proxy may well succeed later.
-async fn track_works(client: &reqwest::Client, track: &RawTrack) -> bool {
+async fn track_works(client: &reqwest::Client, track: &RawTrack) -> TrackProbe {
     if track.url.is_empty() || url_is_thumbnail_vtt(&track.url) {
-        return false;
+        return TrackProbe::Rejected;
     }
     // Only probe URLs we are willing to fetch ourselves. Anything else is
     // left in place — the proxy will refuse it if it is genuinely unsafe.
     if !is_safe_url(&track.url).await {
-        return true;
+        return TrackProbe::Usable(None);
     }
     let mut req = client.get(&track.url);
     if let Some(referer) = track.referer.as_deref().filter(|r| !r.is_empty()) {
@@ -298,29 +307,81 @@ async fn track_works(client: &reqwest::Client, track: &RawTrack) -> bool {
     }
     let res = match tokio::time::timeout(PROBE_TIMEOUT, req.send()).await {
         Ok(Ok(r)) => r,
-        Ok(Err(_)) => return true,
-        Err(_) => return true,
+        Ok(Err(_)) => return TrackProbe::Usable(None),
+        Err(_) => return TrackProbe::Usable(None),
     };
     if !res.status().is_success() {
-        return true;
+        return TrackProbe::Usable(None);
     }
     if let Some(len) = res.content_length() {
         if len > PROBE_MAX_BYTES {
-            return true;
+            return TrackProbe::Usable(None);
         }
     }
     let body = match tokio::time::timeout(PROBE_TIMEOUT, res.text()).await {
         Ok(Ok(t)) => t,
-        Ok(Err(_)) => return true,
-        Err(_) => return true,
+        Ok(Err(_)) => return TrackProbe::Usable(None),
+        Err(_) => return TrackProbe::Usable(None),
     };
     // Exclude thumbnail sprites even though they have timings: they are the
     // scrub-preview sheet, not a caption track.
     if body_is_thumbnail_vtt(&body) {
         tracing::debug!(url = %track.url, "dropping subtitle track: thumbnail sprite, not captions");
-        return false;
+        return TrackProbe::Rejected;
     }
-    body_has_cues(&body)
+    if !body_has_cues(&body) {
+        return TrackProbe::Rejected;
+    }
+    TrackProbe::Usable(Some(body))
+}
+
+/// Guess English from the caption text when the provider's label and code are
+/// missing or mojibake. Uses a handful of common English words so a French or
+/// Indonesian file is not mistaken for English.
+fn detect_english_from_body(body: &str) -> bool {
+    const ENGLISH: &[&str] = &[
+        "the", "and", "you", "that", "not", "with", "this", "for", "have", "was", "are", "but",
+        "they", "from", "his", "her", "she", "what", "out", "about", "would", "there", "been",
+        "more", "when", "who", "will", "your", "can", "just", "know", "like", "one", "all", "into",
+        "than", "them", "could", "very", "over", "back", "should", "after", "make", "say",
+    ];
+    let mut words = 0usize;
+    let mut english = 0usize;
+    for line in body.lines().take(400) {
+        let line = line.trim();
+        if line.is_empty()
+            || line.contains("-->")
+            || line.starts_with("WEBVTT")
+            || line.starts_with("NOTE")
+        {
+            continue;
+        }
+        if line.parse::<u64>().is_ok() {
+            continue; // SRT cue number
+        }
+        let mut clean = String::with_capacity(line.len());
+        let mut tag = false;
+        for c in line.chars() {
+            if c == '<' {
+                tag = true;
+            } else if c == '>' {
+                tag = false;
+            } else if !tag {
+                clean.push(c);
+            }
+        }
+        for word in clean.split(|c: char| !c.is_ascii_alphabetic()) {
+            let word = word.to_ascii_lowercase();
+            if word.len() < 2 {
+                continue;
+            }
+            words += 1;
+            if ENGLISH.contains(&word.as_str()) {
+                english += 1;
+            }
+        }
+    }
+    words >= 8 && english >= 5 && english * 100 >= words * 15
 }
 
 /// Probe every candidate track, drop the ones that are provably empty, and
@@ -335,28 +396,47 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
 
     // Too many candidates to be worth probing — keep them all, just sorted.
     let probe = tracks.len() <= PROBE_MAX_TRACKS;
-    let usable: Vec<bool> = if probe {
+    let probes: Vec<TrackProbe> = if probe {
         join_all(tracks.iter().map(|t| track_works(client, t))).await
     } else {
-        vec![true; tracks.len()]
+        (0..tracks.len())
+            .map(|_| TrackProbe::Usable(None))
+            .collect()
     };
 
-    let mut kept: Vec<(RawTrack, u8, String)> = Vec::new();
-    for (track, ok) in tracks.into_iter().zip(usable) {
-        if !ok {
-            tracing::debug!(label = %track.label, "dropping subtitle track: file has no cues");
-            continue;
+    let mut kept: Vec<(RawTrack, u8, String, bool)> = Vec::new();
+    for (track, probed) in tracks.into_iter().zip(probes) {
+        let body = match probed {
+            TrackProbe::Rejected => continue,
+            TrackProbe::Usable(body) => body,
+        };
+        let mut tag = track.srclang();
+        let mut detected = false;
+        // A provider can send a perfectly good English file whose label is
+        // mojibake and whose language code is empty. The probe already has the
+        // file body — use it instead of dropping the track.
+        if tag == UNKNOWN_LANG {
+            if let Some(body) = body.as_deref() {
+                if detect_english_from_body(body) {
+                    tag = "en".to_string();
+                    detected = true;
+                }
+            }
         }
-        let tag = track.srclang();
         let rank = priority(&tag, &track.label);
-        kept.push((track, rank, tag));
+        kept.push((track, rank, tag, detected));
     }
 
     // Stable sort: provider order is preserved within a tier.
-    kept.sort_by_key(|(_, rank, _)| *rank);
+    kept.sort_by_key(|(_, rank, _, _)| *rank);
 
     kept.into_iter()
-        .map(|(track, _, tag)| {
+        .map(|(track, _, tag, detected)| {
+            let label = if detected {
+                "English (detected)".to_string()
+            } else {
+                track.label
+            };
             let mut proxy = format!(
                 "/api/movies/subtitle-proxy?url={}",
                 urlencoding::encode(&track.url)
@@ -365,7 +445,7 @@ pub async fn resolve_tracks(client: &reqwest::Client, tracks: Vec<RawTrack>) -> 
                 proxy.push_str(&format!("&referer={}", urlencoding::encode(referer)));
             }
             json!({
-                "label": track.label,
+                "label": label,
                 "url": proxy,
                 "srclang": tag,
             })

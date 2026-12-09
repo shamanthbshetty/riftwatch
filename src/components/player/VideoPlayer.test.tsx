@@ -5,8 +5,8 @@
 // here rather than only at runtime.
 
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoPlayer from "../VideoPlayer";
 
@@ -162,5 +162,69 @@ describe("VideoPlayer", () => {
     fireEvent.timeUpdate(video);
 
     expect(screen.queryByRole("status", { name: "Buffering" })).not.toBeInTheDocument();
+  });
+});
+
+describe("up-next countdown", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function setupCountdown() {
+    const onNext = vi.fn();
+    const onEnded = vi.fn();
+    const { container } = render(
+      <VideoPlayer src={MP4} onNext={onNext} onEnded={onEnded} autoAdvance nextTitle="Episode 2" />,
+    );
+    // The first <video> is the offscreen scrub-thumbnail decoder.
+    const video = container.querySelectorAll("video")[1];
+    Object.defineProperty(video, "duration", { value: 100, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 96, writable: true, configurable: true });
+    Object.defineProperty(video, "paused", { value: false, writable: true, configurable: true });
+    Object.defineProperty(video, "readyState", { value: 4, configurable: true });
+    fireEvent.durationChange(video);
+    fireEvent.timeUpdate(video);
+    return { video, onNext };
+  }
+
+  it("freezes while paused and resumes from the same second", () => {
+    const { video, onNext } = setupCountdown();
+
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByText("in 5s")).toBeInTheDocument();
+
+    Object.defineProperty(video, "paused", { value: true, configurable: true });
+    act(() => vi.advanceTimersByTime(20000));
+    expect(screen.getByText("in 5s")).toBeInTheDocument();
+    expect(onNext).not.toHaveBeenCalled();
+
+    Object.defineProperty(video, "paused", { value: false, configurable: true });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("advances only once when Play now is clicked twice", () => {
+    const { onNext } = setupCountdown();
+
+    fireEvent.click(screen.getByRole("button", { name: /play now/i }));
+    fireEvent.click(screen.getByRole("button", { name: /play now/i }));
+
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a countdown when autoplay is off", () => {
+    const { onNext } = (() => {
+      const onNext = vi.fn();
+      const { container } = render(<VideoPlayer src={MP4} onNext={onNext} nextTitle="Episode 2" />);
+      const video = container.querySelectorAll("video")[1];
+      Object.defineProperty(video, "duration", { value: 100, configurable: true });
+      Object.defineProperty(video, "currentTime", { value: 96, configurable: true });
+      fireEvent.durationChange(video);
+      fireEvent.timeUpdate(video);
+      return { onNext };
+    })();
+
+    act(() => vi.advanceTimersByTime(30000));
+    expect(onNext).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^in \d+s$/)).not.toBeInTheDocument();
   });
 });

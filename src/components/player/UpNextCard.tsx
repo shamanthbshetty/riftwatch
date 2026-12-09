@@ -48,7 +48,9 @@ export default function UpNextCard({
           <Play className="h-3 w-3 fill-black" aria-hidden />
           Play now
         </button>
-        {autoNext && <span className="text-2xs tabular-nums text-white/55">in {nextCountdown ?? 10}s</span>}
+        {autoNext && (
+          <span className="text-2xs tabular-nums text-white/55">in {Math.max(0, nextCountdown ?? 10)}s</span>
+        )}
       </div>
     </div>
   );

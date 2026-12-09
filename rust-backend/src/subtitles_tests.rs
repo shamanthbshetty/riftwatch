@@ -52,6 +52,19 @@ fn cue_detection() {
 }
 
 #[test]
+fn english_is_detected_from_caption_text() {
+    let body = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nI know what you want to do with this.\n\
+                2\n00:00:03.500 --> 00:00:06.000\nBut they will not let you take it from the house.\n";
+    assert!(detect_english_from_body(body));
+}
+
+#[test]
+fn french_captions_are_not_mistaken_for_english() {
+    let body = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nC'était très violent et je ne veux plus y aller.\n";
+    assert!(!detect_english_from_body(body));
+}
+
+#[test]
 fn thumbnail_sprites_are_not_subtitles() {
     // The provider's scrub-preview VTT has timings, so the plain cue check
     // accepts it — but every cue is an image URL, not caption text.

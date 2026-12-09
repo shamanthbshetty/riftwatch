@@ -16,15 +16,18 @@ beforeAll(() => {
   HTMLMediaElement.prototype.load = () => {};
 });
 
-function setup(options: { paused?: boolean } = {}) {
+function setup(options: { paused?: boolean; readyState?: number } = {}) {
   const video = document.createElement("video");
   video.src = "https://stream.test/master.m3u8";
   // jsdom never plays anything, so the paused flag is set by hand.
   Object.defineProperty(video, "paused", { value: options.paused ?? false, configurable: true });
+  Object.defineProperty(video, "readyState", { value: options.readyState ?? 4, configurable: true });
   document.body.appendChild(video);
 
   const onError = vi.fn();
   const recover = vi.fn();
+  const ensureLoad = vi.fn();
+  const setBuffering = vi.fn();
   const videoRef = { current: video } as React.RefObject<HTMLVideoElement | null>;
   const stallStartRef = { current: { pos: 0, attempts: 0 } };
   const stallTimerRef = { current: null as ReturnType<typeof setTimeout> | null };
@@ -42,6 +45,7 @@ function setup(options: { paused?: boolean } = {}) {
       stallTimerRef,
       reloadingRef,
       recoverRef: { current: recover },
+      ensureLoadRef: { current: ensureLoad },
       srcRef: { current: "https://stream.test/master.m3u8" },
       durationRef: { current: 0 },
       onErrorRef: { current: onError },
@@ -54,7 +58,7 @@ function setup(options: { paused?: boolean } = {}) {
       setBufferedEnd: vi.fn(),
       setPlaying: vi.fn(),
       setControlsOn: vi.fn(),
-      setBuffering: vi.fn(),
+      setBuffering,
       setShowError: vi.fn(),
       setSpeed: vi.fn(),
       setVolume: vi.fn(),
@@ -63,7 +67,7 @@ function setup(options: { paused?: boolean } = {}) {
     }),
   );
 
-  return { video, onError, recover, reloadingRef };
+  return { video, onError, recover, ensureLoad, setBuffering, stallTimerRef, reloadingRef };
 }
 
 beforeEach(() => {
@@ -133,5 +137,55 @@ describe("useVideoEvents stall recovery", () => {
 
     expect(recover).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("seek recovery", () => {
+  it("arms recovery when a seek lands before the new position is buffered", () => {
+    const { video, recover, ensureLoad, setBuffering, stallTimerRef } = setup({ readyState: 1 });
+
+    act(() => {
+      video.dispatchEvent(new Event("seeking"));
+      video.dispatchEvent(new Event("seeked"));
+    });
+
+    expect(setBuffering).toHaveBeenCalledWith(true);
+    expect(ensureLoad).toHaveBeenCalledTimes(1);
+    expect(stallTimerRef.current).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(recover).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not treat a seek into buffered data as a stall", () => {
+    const { video, recover, ensureLoad, stallTimerRef } = setup({ readyState: 4 });
+
+    act(() => {
+      video.dispatchEvent(new Event("seeking"));
+      video.dispatchEvent(new Event("seeked"));
+      vi.advanceTimersByTime(30000);
+    });
+
+    expect(stallTimerRef.current).toBeNull();
+    expect(ensureLoad).not.toHaveBeenCalled();
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it("ignores a waiting fired mid-seek and decides on seeked instead", () => {
+    const { video, recover, stallTimerRef } = setup({ readyState: 1 });
+
+    act(() => {
+      video.dispatchEvent(new Event("seeking"));
+      video.dispatchEvent(new Event("waiting"));
+    });
+    expect(stallTimerRef.current).toBeNull();
+    expect(recover).not.toHaveBeenCalled();
+
+    act(() => {
+      video.dispatchEvent(new Event("seeked"));
+    });
+    expect(stallTimerRef.current).not.toBeNull();
   });
 });

@@ -544,6 +544,13 @@ async fn resolve_sources(
         return Err(ResolveErr::NoSources(msg.to_string()));
     }
 
+    // Dub sources carry a title-card caption at best; the sub variants already
+    // resolved above carry the full dialogue. Offer those English tracks too.
+    if wants_dub {
+        let alternates = dub_english_captions(&sub_sources);
+        merge_dub_captions(&mut sources, &alternates);
+    }
+
     // Drop sources whose media is actually unreachable. A blocked Megaplay
     // segment host otherwise makes the player retry for ~30s before failing
     // over. If every source fails the probe, keep them all — an empty list is
@@ -568,6 +575,79 @@ async fn resolve_sources(
     // stable identity underneath, so a remembered provider still resolves.
     crate::routes::brand_sources(&mut sources);
     Ok(sources)
+}
+
+/// The upstream file behind a `/api/movies/subtitle-proxy` URL. Used to
+/// dedupe subtitle tracks the different servers all link to.
+fn subtitle_upstream(track: &Value) -> Option<String> {
+    let url = track["url"].as_str()?;
+    let query = url.split_once('?')?.1;
+    for pair in query.split('&') {
+        if let Some(("url", value)) = pair.split_once('=') {
+            return urlencoding::decode(value).ok().map(|v| v.to_string());
+        }
+    }
+    None
+}
+
+/// Dub providers typically ship only a title-card caption file, while the
+/// sub variants of the same episode carry the full dialogue. The sub sources
+/// are already resolved for fake-dub detection, so reuse their English tracks
+/// as clearly labelled alternates — no extra provider requests.
+fn dub_english_captions(sub_sources: &[Value]) -> Vec<Value> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for source in sub_sources {
+        let server = source["serverName"].as_str().unwrap_or("sub server");
+        let Some(tracks) = source["subtitles"].as_array() else {
+            continue;
+        };
+        for track in tracks {
+            let lang = track["srclang"].as_str().unwrap_or("");
+            let label = track["label"].as_str().unwrap_or("");
+            let english = lang.starts_with("en") || label.to_lowercase().contains("english");
+            if !english {
+                continue;
+            }
+            let Some(upstream) = subtitle_upstream(track) else {
+                continue;
+            };
+            if !seen.insert(upstream) {
+                continue;
+            }
+            let mut alternate = track.clone();
+            if let Some(obj) = alternate.as_object_mut() {
+                obj.insert("label".into(), json!(format!("English · {server} (sub)")));
+            }
+            out.push(alternate);
+        }
+    }
+    out
+}
+
+/// Add the full sub-side English captions to each dub source. The dub source's
+/// own track stays first, so the automatic pick never changes.
+fn merge_dub_captions(sources: &mut [Value], alternates: &[Value]) {
+    if alternates.is_empty() {
+        return;
+    }
+    for source in sources.iter_mut() {
+        if source["streamUrl"].as_str().unwrap_or("").is_empty() {
+            continue;
+        }
+        let mut tracks: Vec<Value> = source["subtitles"].as_array().cloned().unwrap_or_default();
+        let mut seen: HashSet<String> = tracks.iter().filter_map(subtitle_upstream).collect();
+        for alternate in alternates {
+            if let Some(url) = subtitle_upstream(alternate) {
+                if seen.insert(url) {
+                    tracks.push(alternate.clone());
+                }
+            }
+        }
+        if !tracks.is_empty() {
+            source["subtitles"] = json!(tracks);
+        }
+    }
 }
 
 #[axum::debug_handler]

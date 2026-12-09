@@ -26,6 +26,58 @@ fn embed_dub_detection_handles_malformed_urls() {
 }
 
 #[test]
+fn dub_english_captions_are_deduped_and_labelled() {
+    let track = |label: &str, lang: &str, upstream: &str| {
+        json!({
+            "label": label,
+            "srclang": lang,
+            "url": format!("/api/movies/subtitle-proxy?url={}", urlencoding::encode(upstream)),
+        })
+    };
+    let sub_sources = vec![
+        json!({
+            "serverName": "Anikoto",
+            "subtitles": [track("English", "en", "https://sub.test/full.vtt"), track("Indonesian", "id", "https://sub.test/id.vtt")],
+        }),
+        json!({
+            "serverName": "Aniwatch",
+            // Same file via a different server — must collapse to one option.
+            "subtitles": [track("English", "en", "https://sub.test/full.vtt"), track("English", "en", "https://sub.test/other.vtt")],
+        }),
+    ];
+
+    let result = dub_english_captions(&sub_sources);
+    assert_eq!(result.len(), 2);
+    assert_eq!(result[0]["label"], "English · Anikoto (sub)");
+    assert_eq!(result[1]["label"], "English · Aniwatch (sub)");
+}
+
+#[test]
+fn dub_source_keeps_its_own_caption_first() {
+    let own = json!({
+        "label": "English",
+        "srclang": "en",
+        "url": "/api/movies/subtitle-proxy?url=https%3A%2F%2Fdub.test%2Ftitle.vtt",
+    });
+    let alt = json!({
+        "label": "English · Anikoto (sub)",
+        "srclang": "en",
+        "url": "/api/movies/subtitle-proxy?url=https%3A%2F%2Fsub.test%2Ffull.vtt",
+    });
+    let mut sources = vec![json!({
+        "streamUrl": "https://stream.test/master.m3u8",
+        "subtitles": [own.clone()],
+    })];
+
+    merge_dub_captions(&mut sources, &[alt.clone(), alt.clone()]);
+
+    let tracks = sources[0]["subtitles"].as_array().unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0], own);
+    assert_eq!(tracks[1], alt);
+}
+
+#[test]
 fn source_cache_key_contains_all_dimensions() {
     assert_eq!(stream_cache_key("abc", "2", "dub"), "abc|2|dub");
     assert_ne!(

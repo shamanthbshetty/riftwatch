@@ -68,6 +68,10 @@ export default function VideoPlayer({
   }, [onNext]);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
+  // The countdown lives in a ref so a pause can freeze it and a resume can
+  // continue from the same second. The state is only the rendered value.
+  const countdownRef = useRef(10);
+  const advancedRef = useRef(false);
 
   /* ------- media plumbing refs (same rationale as before: the ONLY
      re-setup triggers are src + subtitle list identity) ------- */
@@ -152,7 +156,7 @@ export default function VideoPlayer({
   });
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */
-  const { levels, levelPicked, activeLevel, pickLevel, recoverRef } = useHlsSource({
+  const { levels, levelPicked, activeLevel, pickLevel, recoverRef, ensureLoadRef } = useHlsSource({
     videoRef,
     src,
     subtitlesKey,
@@ -181,6 +185,7 @@ export default function VideoPlayer({
     stallTimerRef,
     reloadingRef,
     recoverRef,
+    ensureLoadRef,
     srcRef,
     durationRef,
     onErrorRef,
@@ -418,18 +423,35 @@ export default function VideoPlayer({
 
   const controlsVisible = controlsOn || !playing;
 
-  /* ------- up-next card (last 8% of the episode) ------- */
-  const nearEnd = durationSafe > 0 && currentTime / durationSafe >= 0.92;
+  /* ------- up-next card ------- */
+  // For short episodes the old "last 8%" could be two minutes; for a film it
+  // was fourteen. Cap the window so the offer always appears near the end.
+  const nearEndWindow = Math.min(45, durationSafe * 0.08);
+  const nearEnd = durationSafe > 0 && durationSafe - currentTime <= nearEndWindow;
   const showUpNext = !!onNext && nearEnd && !upNextDismissed;
   const autoNext = !!onEnded && autoAdvance;
 
+  const playNext = () => {
+    if (advancedRef.current) return;
+    advancedRef.current = true;
+    onNextRef.current?.();
+  };
+
   useEffect(() => {
     if (!showUpNext || !autoNext) return;
-    let left = 10;
+    countdownRef.current = 10;
+    advancedRef.current = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNextCountdown(10);
     const id = setInterval(() => {
-      left -= 1;
-      setNextCountdown(left);
-      if (left <= 0) {
+      const video = videoRef.current;
+      // The element is the source of truth: while paused, seeking or still
+      // buffering, the wall clock must not burn the user's countdown.
+      if (!video || video.paused || video.seeking || video.readyState < 3) return;
+      countdownRef.current -= 1;
+      setNextCountdown(Math.max(0, countdownRef.current));
+      if (countdownRef.current <= 0 && !advancedRef.current) {
+        advancedRef.current = true;
         clearInterval(id);
         onNextRef.current?.();
       }
@@ -576,8 +598,8 @@ export default function VideoPlayer({
           nextTitle={nextTitle}
           nextLabel={nextLabel}
           autoNext={autoNext}
-          nextCountdown={nextCountdown}
-          onPlay={() => onNextRef.current?.()}
+          nextCountdown={nextCountdown ?? 10}
+          onPlay={playNext}
           onDismiss={() => setUpNextDismissed(true)}
         />
       )}

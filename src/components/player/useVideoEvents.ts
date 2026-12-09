@@ -36,6 +36,12 @@ export interface UseVideoEventsOptions {
    * Null for plain media files, where the element can be reloaded directly.
    */
   recoverRef?: React.RefObject<(() => void) | null>;
+  /**
+   * Make sure the HLS loader is running after a seek into a region that is
+   * not buffered yet. An idle loader is why a seek can sit still until the
+   * user pauses and resumes by hand.
+   */
+  ensureLoadRef?: React.RefObject<(() => void) | null>;
   /** Current source URL, read by the long-lived handlers. */
   srcRef: React.RefObject<string>;
   /** Last known duration, read by the long-lived handlers. */
@@ -66,6 +72,7 @@ export function useVideoEvents({
   stallTimerRef,
   reloadingRef,
   recoverRef,
+  ensureLoadRef,
   srcRef,
   durationRef,
   onErrorRef,
@@ -86,6 +93,9 @@ export function useVideoEvents({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    // A seek is not a stall. The watchdog must be suspended while the player
+    // jumps, then re-armed only if the new position has no data to play.
+    let seekPending = false;
 
     const pushTime = () => {
       if (!scrubRef.current) setCurrentTime(v.currentTime);
@@ -158,6 +168,9 @@ export function useVideoEvents({
       // would fire while the user watches a still frame and hand the episode
       // to another server for no reason at all.
       if (v0.paused) return;
+      // A `waiting` during a seek is expected — the seek handler decides
+      // once it lands whether the watchdog is needed at the new position.
+      if (seekPending) return;
       setBuffering(true);
       clearStallTimer();
       stallStartRef.current = { pos: v0.currentTime, attempts: 0 };
@@ -221,6 +234,27 @@ export function useVideoEvents({
       setBuffering(false);
       clearStallTimer();
     };
+    // `seeked` means the seek finished, NOT that the new position is buffered.
+    // Treating it as ready used to cancel the watchdog at exactly the moment
+    // hls.js needed time to fetch fragments — the video then sat until the
+    // user paused and resumed by hand.
+    const onSeeking = () => {
+      seekPending = true;
+      clearStallTimer();
+    };
+    const onSeeked = () => {
+      seekPending = false;
+      clearStallTimer();
+      const el = videoRef.current;
+      if (!el || el.paused || el.readyState >= 3) {
+        onReady();
+        return;
+      }
+      // Still loading the fragments at the new position: keep the spinner up,
+      // arm the stall ladder, and nudge hls.js to start loading if it stopped.
+      onWaiting();
+      ensureLoadRef?.current?.();
+    };
     const onRate = () => setSpeed(v.playbackRate);
     const onVol = () => {
       setVolume(v.volume);
@@ -230,6 +264,8 @@ export function useVideoEvents({
 
     v.addEventListener("timeupdate", pushTime);
     v.addEventListener("seeked", pushTime);
+    v.addEventListener("seeking", onSeeking);
+    v.addEventListener("seeked", onSeeked);
     v.addEventListener("loadedmetadata", onLoadedMetaRestore);
     v.addEventListener("durationchange", pushDur);
     v.addEventListener("loadedmetadata", pushDur);
@@ -239,7 +275,6 @@ export function useVideoEvents({
     v.addEventListener("waiting", onWaiting);
     v.addEventListener("playing", onReady);
     v.addEventListener("canplay", onReady);
-    v.addEventListener("seeked", onReady);
     v.addEventListener("ratechange", onRate);
     v.addEventListener("volumechange", onVol);
     v.addEventListener("enterpictureinpicture", onPipEnter);
@@ -256,6 +291,8 @@ export function useVideoEvents({
       clearStallTimer();
       v.removeEventListener("timeupdate", pushTime);
       v.removeEventListener("seeked", pushTime);
+      v.removeEventListener("seeking", onSeeking);
+      v.removeEventListener("seeked", onSeeked);
       v.removeEventListener("loadedmetadata", onLoadedMetaRestore);
       v.removeEventListener("durationchange", pushDur);
       v.removeEventListener("loadedmetadata", pushDur);
@@ -265,7 +302,6 @@ export function useVideoEvents({
       v.removeEventListener("waiting", onWaiting);
       v.removeEventListener("playing", onReady);
       v.removeEventListener("canplay", onReady);
-      v.removeEventListener("seeked", onReady);
       v.removeEventListener("ratechange", onRate);
       v.removeEventListener("volumechange", onVol);
       v.removeEventListener("enterpictureinpicture", onPipEnter);

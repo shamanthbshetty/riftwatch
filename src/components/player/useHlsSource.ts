@@ -54,6 +54,14 @@ export function useHlsSource({
    * player dead, which used to end in a pointless switch to another server.
    */
   const recoverRef = useRef<(() => void) | null>(null);
+  /**
+   * Ensure the loader is running after a seek into an unbuffered region.
+   * `startLoad()` is a no-op when hls.js is already loading, so this is safe
+   * to call from the seek handler.
+   */
+  const ensureLoadRef = useRef<(() => void) | null>(null);
+  /** Pending post-seek restore handler, so repeated seeks never stack listeners. */
+  const seekRestoreRef = useRef<(() => void) | null>(null);
 
   /* ------- main media effect: decode pipeline + custom hls config ------- */
   useEffect(() => {
@@ -147,6 +155,36 @@ export function useHlsSource({
         hlsRef.current = hls;
         recoverRef.current = () => {
           if (cancelled || !hls) return;
+          hls.startLoad();
+        };
+        ensureLoadRef.current = () => {
+          if (cancelled || !hls) return;
+          const el = video;
+          const saved = el.currentTime;
+          // A seek into a high-bitrate (e.g. 1080p) fragment can leave the
+          // decoder stalled even once the data arrives. Pause/resume clears it
+          // by hand, so do the same thing in code: restart the loader, then
+          // re-assert the position and playback when data is ready again.
+          if (seekRestoreRef.current) {
+            el.removeEventListener("canplay", seekRestoreRef.current);
+            el.removeEventListener("playing", seekRestoreRef.current);
+          }
+          const restore = () => {
+            el.removeEventListener("canplay", restore);
+            el.removeEventListener("playing", restore);
+            seekRestoreRef.current = null;
+            if (Math.abs(el.currentTime - saved) > 0.25) {
+              try {
+                el.currentTime = saved;
+              } catch {
+                /* ignore */
+              }
+            }
+            if (!el.paused) void el.play().catch(() => {});
+          };
+          seekRestoreRef.current = restore;
+          el.addEventListener("canplay", restore);
+          el.addEventListener("playing", restore);
           hls.startLoad();
         };
         // All caption rendering goes through our own overlay; hls.js would
@@ -308,6 +346,12 @@ export function useHlsSource({
     return () => {
       cancelled = true;
       recoverRef.current = null;
+      ensureLoadRef.current = null;
+      if (seekRestoreRef.current) {
+        video.removeEventListener("canplay", seekRestoreRef.current);
+        video.removeEventListener("playing", seekRestoreRef.current);
+        seekRestoreRef.current = null;
+      }
       video.removeEventListener("ended", handleEnded);
       video.removeEventListener("play", handleFirstPlay);
       video.removeEventListener("playing", handlePlaying);
@@ -354,5 +398,5 @@ export function useHlsSource({
     }
   }, []);
 
-  return { levels, levelPicked, activeLevel, pickLevel, recoverRef };
+  return { levels, levelPicked, activeLevel, pickLevel, recoverRef, ensureLoadRef };
 }
