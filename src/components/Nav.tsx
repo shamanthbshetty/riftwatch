@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useRouter } from "@/lib/tauri-router";
 import { useCallback, useEffect, useState } from "react";
 import { refreshStore, setTitleLang, storeSignature } from "@/lib/storage";
+import { openTutorial } from "@/lib/tutorial";
 import { useNotifications, useTheme, useTitleLang } from "@/lib/useWatchlists";
 import NotificationMenu from "./nav/notification-menu";
 import SearchOverlay from "./nav/search-overlay";
@@ -208,6 +209,23 @@ export default function Nav() {
                   strokeLinejoin="round"
                   strokeWidth={2}
                   d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"
+                />
+              </svg>
+            </button>
+
+            {/* Quick tour */}
+            <button
+              onClick={openTutorial}
+              className="max-[499px]:hidden p-2 rounded-full text-text-muted hover:text-foreground hover:bg-surface-hover transition-colors btn-tap"
+              title="Quick tour"
+              aria-label="Open quick tour"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M12 21a9 9 0 100-18 9 9 0 000 18z"
                 />
               </svg>
             </button>

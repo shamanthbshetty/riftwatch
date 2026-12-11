@@ -7,6 +7,7 @@ import TauriBootstrap from "@/components/TauriBootstrap";
 import { ToastProvider } from "@/lib/toast";
 import ScrollToTop from "@/components/ScrollToTop";
 import UpdatePopup from "@/components/UpdatePopup";
+import Tutorial from "@/components/tutorial/Tutorial";
 
 export const viewport: Viewport = {
   themeColor: "#0a0a0f",
@@ -84,6 +85,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <main className="flex-1 page-enter">{children}</main>
           <ScrollToTop />
           <UpdatePopup />
+          <Tutorial />
         </ToastProvider>
       </body>
     </html>
