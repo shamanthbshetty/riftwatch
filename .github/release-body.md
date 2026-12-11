@@ -1,11 +1,11 @@
-## What's new in 0.3.18
+## What's new in 0.3.19
+
+### New
+- **A quick animated tour**: first launch opens a six-step tour that spotlights the real controls — search (Ctrl+K), the EN/JP title toggle, your watchlist and Settings — with a curved arrow that sweeps in from each caption card. Reopen it any time from the ? button in the nav bar or **Settings → Replay tour**. Keyboard friendly (arrows/Esc) and respects reduced-motion.
 
 ### Fixed
-- **Seeking no longer leaves the video lagging behind**: jumping forward — including an automatic intro/outro skip — could stall the decoder, especially on the 1080p stream, until you paused and resumed by hand. The app now restarts the loader and re-asserts playback when a seek lands in unbuffered data, and keeps the stall watchdog armed instead of clearing it the moment the seek finishes.
-- **The up-next countdown respects pause**: it used to keep counting down on wall-clock time even while the video was paused. It now freezes while paused, seeking or buffering and resumes from the same second. Dismissing the card stops it, and a one-shot guard prevents "Play now" and the countdown from skipping two episodes.
-- **The up-next card appears at the right time**: the old "last 8%" rule showed it two minutes early on an episode and about fourteen minutes early on a film. The window is now capped at the last 45 seconds.
-- **Dubbed episodes can use the full English subtitles**: dub providers usually ship only a title-card caption. The complete English track from the sub streams of the same episode is now offered as a labelled alternative, so you can pick it in the Subtitles tab. Timing may differ slightly from the dub encode; the Timing correction slider is there for that.
-- **More English subtitle tracks are recognised**: providers often send garbled language labels, so valid English files were dropped from the picker. Language is now also detected from the subtitle text itself, duplicates are removed, and each track from another server is labelled with its source.
+- **The EN/JP title toggle now applies everywhere**: "You might like" recommendations and Continue Watching ignored the title-language setting, so Japanese (romaji) titles showed up even with English selected. Both rails now respect the toggle.
 
 ### Changed
-- The up-next countdown never displays a negative number of seconds.
+- **Settings shows your current version**: a "Current version: 0.3.19" line under Software Update, read straight from the app bundle — no network check needed to confirm where you stand.
+- **What's New is just a brief**: it now shows a one-line summary with a link to the full release notes, instead of dumping the entire GitHub body into a scroll box.
