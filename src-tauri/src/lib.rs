@@ -246,6 +246,16 @@ fn get_backend_port(state: tauri::State<BackendPort>) -> Option<u16> {
     *state.0.lock().unwrap()
 }
 
+/// The running app's own version, straight from the bundle metadata.
+///
+/// The update store only knows the version after a (network) update check, so
+/// Settings queries this separately to always show what is actually installed.
+#[tauri::command]
+fn get_app_version() -> String {
+    // The Tauri crate's version is kept in lockstep with the bundle version.
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
 #[tauri::command]
 async fn check_update(
     app: tauri::AppHandle,
@@ -725,6 +735,7 @@ pub fn run() {
         .manage(PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             get_backend_port,
+            get_app_version,
             check_update,
             install_update,
             save_auto_backup,

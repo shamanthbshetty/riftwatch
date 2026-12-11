@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { exportData, importData, getEpCache, refreshStore, subscribeStore } from "@/lib/storage";
-import ReleaseNotes, { formatNotes } from "@/components/ReleaseNotes";
+import { briefNotes, formatNotes } from "@/components/ReleaseNotes";
 import { useWatchlistItems } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import { checkForUpdate, getUpdateSnapshot, isTauriApp, requestInstall, subscribeUpdate } from "@/lib/updateStore";
@@ -29,9 +29,25 @@ export default function SettingsPage() {
     date: string;
   } | null>(null);
   const updateStatus = useSyncExternalStore(subscribeUpdate, getUpdateSnapshot, getUpdateSnapshot);
+  // The app's own version, read from the bundle metadata rather than the
+  // update store — that only knows the version after a network check.
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   // The backend owns the log file, so it is the only place that knows where it
   // ended up on this machine.
   const [logPath, setLogPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isTauriApp()) return;
+    let cancelled = false;
+    invoke<string>("get_app_version")
+      .then((v) => {
+        if (!cancelled) setAppVersion(v);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -350,6 +366,7 @@ export default function SettingsPage() {
                             ? "Installing…"
                             : "Check GitHub for a newer version"}
               </p>
+              {appVersion && <p className="text-xs text-text-muted mt-1">Current version: {appVersion}</p>}
             </div>
             <button
               type="button"
@@ -412,21 +429,26 @@ export default function SettingsPage() {
       {/* What's New */}
       <section className="space-y-3">
         <h2 className="text-xs font-semibold text-text-muted uppercase tracking-wider">What&apos;s New</h2>
-        <div className="bg-surface rounded-xl p-4 space-y-2 border border-border/50">
+        <div className="bg-surface rounded-xl p-4 border border-border/50">
           {release ? (
-            <>
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">{release.tag}</p>
-                <p className="text-xs text-text-secondary">{release.date}</p>
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-semibold text-foreground">{release.tag}</p>
+                  <p className="text-xs text-text-muted">{release.date}</p>
+                </div>
+                <p className="text-xs leading-relaxed text-text-secondary">{briefNotes(release.body)}</p>
+                <button
+                  onClick={() => void invoke("open_external", { url: RELEASES_URL })}
+                  className="pt-0.5 text-xs font-medium text-accent hover:underline"
+                >
+                  View full release →
+                </button>
               </div>
-              <ReleaseNotes body={release.body} className="max-h-40 overflow-y-auto pr-1" />
-              <button
-                onClick={() => void invoke("open_external", { url: RELEASES_URL })}
-                className="text-xs text-accent hover:underline"
-              >
-                View full release →
-              </button>
-            </>
+              <span className="shrink-0 rounded-full bg-accent/10 px-2 py-1 text-[0.65rem] font-semibold uppercase tracking-wider text-accent">
+                Latest
+              </span>
+            </div>
           ) : (
             <p className="text-xs text-text-secondary">Couldn&apos;t load release notes.</p>
           )}

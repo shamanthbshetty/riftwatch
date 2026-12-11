@@ -5,12 +5,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { Play, X } from "lucide-react";
 import { formatMediaTime, removeShowFromHistory, type HistoryItem } from "@/lib/storage";
-import { useContinueWatching, useShowResume } from "@/lib/useWatchlists";
+import { useContinueWatching, useShowResume, useTitleLang } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import Rail from "./Rail";
 import SectionHeader from "./SectionHeader";
 
 function ContinueCard({ item, onRemove }: { item: HistoryItem; onRemove: (id: string) => void }) {
+  const titleLang = useTitleLang();
   const resume = useShowResume(item.id);
   const targetEp = resume && resume.ep >= 1 ? resume.ep : item.ep;
   const targetMode = resume && (resume.mode === "sub" || resume.mode === "dub") ? resume.mode : item.mode;
@@ -23,7 +24,7 @@ function ContinueCard({ item, onRemove }: { item: HistoryItem; onRemove: (id: st
       <Link
         href={`/watch/${item.id}?ep=${targetEp}&mode=${targetMode}${item.title ? `&title=${encodeURIComponent(item.title)}` : ""}`}
         className="block"
-        title={item.englishName || item.title}
+        title={titleLang === "jp" ? item.title : item.englishName || item.title}
       >
         <div className="card-hover relative aspect-[3/4] overflow-hidden rounded-surface bg-surface">
           {item.thumbnail ? (
@@ -56,7 +57,7 @@ function ContinueCard({ item, onRemove }: { item: HistoryItem; onRemove: (id: st
         </div>
       </Link>
       <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-foreground/90">
-        {item.englishName || item.title}
+        {titleLang === "jp" ? item.title : item.englishName || item.title}
       </p>
       <button
         onClick={(e) => {

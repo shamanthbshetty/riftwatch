@@ -1,7 +1,25 @@
 import "@testing-library/jest-dom/vitest";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import ReleaseNotes, { formatNotes } from "./ReleaseNotes";
+import ReleaseNotes, { briefNotes, formatNotes } from "./ReleaseNotes";
+
+describe("briefNotes", () => {
+  it("uses the bold lead of the first bullet", () => {
+    const body =
+      "## What's new in 0.3.18\n\n### Fixed\n- **Seeking no longer lags**: a long explanation that goes on and on.\n- Another fix";
+    expect(briefNotes(body)).toBe("Seeking no longer lags");
+  });
+
+  it("falls back to the first non-heading line", () => {
+    expect(briefNotes("# Release\n\nA smaller update this time.\n\nMore text")).toBe("A smaller update this time");
+  });
+
+  it("caps long summaries", () => {
+    const body = `- **${"A very long headline that should be shortened ".repeat(6)}**: detail`;
+    expect(briefNotes(body, 40).length).toBeLessThanOrEqual(40);
+    expect(briefNotes(body, 40)).toMatch(/…$/);
+  });
+});
 
 describe("formatNotes", () => {
   it("removes heading markers", () => {

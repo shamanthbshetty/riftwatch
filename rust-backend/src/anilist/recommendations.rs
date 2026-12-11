@@ -38,15 +38,21 @@ pub async fn get_ani_recommendations(
         if rid == 0 || !seen.insert(rid) {
             continue;
         }
-        let title = m["title"]["english"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| m["title"]["romaji"].as_str().filter(|s| !s.is_empty()))
-            .unwrap_or("")
-            .to_string();
+        let english = m["title"]["english"].as_str().filter(|s| !s.is_empty());
+        let romaji = m["title"]["romaji"].as_str().filter(|s| !s.is_empty());
+        // `title` stays English-first for API consumers that want one name;
+        // the raw fields let the UI respect its EN/JP title setting.
+        let title = english.or(romaji).unwrap_or("").to_string();
         let thumbnail = m["coverImage"]["large"].as_str().unwrap_or("").to_string();
         let genres: Vec<Value> = m["genres"].as_array().cloned().unwrap_or_default();
-        out.push(json!({ "id": rid, "title": title, "thumbnail": thumbnail, "genres": genres }));
+        out.push(json!({
+            "id": rid,
+            "title": title,
+            "englishName": english.unwrap_or(""),
+            "romajiName": romaji.unwrap_or(""),
+            "thumbnail": thumbnail,
+            "genres": genres,
+        }));
         if out.len() >= 12 {
             break;
         }

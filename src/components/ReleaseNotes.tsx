@@ -81,6 +81,24 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 }
 
 /**
+ * A one-line summary of a release, for compact surfaces like the "What's New"
+ * panel. Prefers the bold lead of the first bullet (release notes are written
+ * as `- **Headline**: detail`), falling back to the first sentence of the first
+ * non-heading line. Never dumps the whole GitHub body.
+ */
+export function briefNotes(notes: string, max = 160): string {
+  const lines = notes.replace(/\r\n/g, "\n").split("\n");
+  const bullet = lines.find((l) => /^\s*[-*]\s+/.test(l));
+  const raw = (bullet ? bullet.replace(/^\s*[-*]\s+/, "") : lines.find((l) => l.trim() && !/^#{1,6}\s/.test(l)) || "")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+  const bold = /^\*\*([^*]+)\*\*/.exec(raw);
+  let text = (bold ? bold[1] : raw.split(/[.:]/)[0]).trim();
+  if (text.length > max) text = `${text.slice(0, max - 1).trimEnd()}…`;
+  return text;
+}
+
+/**
  * Turn the release body's markdown into plain lines that can be shown without
  * a markdown renderer: strip headings/emphasis, keep bullet order.
  */

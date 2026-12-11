@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import MediaCard from "./MediaCard";
+import AnimeCard from "./AnimeCard";
 import RailSkeleton from "./RailSkeleton";
 import Rail from "./Rail";
 import SectionHeader from "./SectionHeader";
@@ -11,6 +11,8 @@ import { cachedFetch } from "@/lib/cache";
 interface Rec {
   id: number;
   title: string;
+  englishName?: string;
+  romajiName?: string;
   thumbnail: string;
   genres?: string[];
 }
@@ -128,7 +130,15 @@ export default function BecauseYouWatched() {
       <SectionHeader title="You might like" />
       <Rail itemCount={recs.length}>
         {recs.map((r) => (
-          <MediaCard key={r.id} href={`/anime/${r.id}`} title={r.title} image={r.thumbnail} className="rail-card" />
+          <AnimeCard
+            key={r.id}
+            id={String(r.id)}
+            title={r.title}
+            englishName={r.englishName}
+            romajiName={r.romajiName}
+            thumbnail={r.thumbnail}
+            className="rail-card"
+          />
         ))}
       </Rail>
     </section>
