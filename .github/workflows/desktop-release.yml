@@ -227,11 +227,11 @@ jobs:
         run: |
           node ${{ github.workspace }}/scripts/rename-release-assets.mjs "$OLD_TAG" "$NEW_TAG"
 
-      # Publish the NEW tag (the rename script keeps it as draft; we just undraft it).
+      # Publish the NEW tag (the rename script already set assets, latest.json,
+      # and the body from CHANGELOG.md — just undraft it).
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.newtag.outputs.new }}
         run: |
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false \
-            --notes-file .github/release-body.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
