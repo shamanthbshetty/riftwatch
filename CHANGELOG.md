@@ -190,11 +190,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - Filter buttons now use the app's **red accent** instead of hardcoded blue.
 - All filter controls were verified end-to-end.
 
-Installer signature files (`.sig`) and `latest.json` are included for the auto-updater.
-
 ## [1.1.9] - 2026-12-02
-
-Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.9:
 
@@ -211,11 +207,7 @@ New in 1.1.9:
 - **All filter controls verified end-to-end** with URL sync
 - **Reduced 'You might like' API calls** from 6 to 3
 
-Installers: Windows (NSIS + MSI), macOS (Intel + Apple Silicon DMG), Linux (AppImage, deb, rpm), plus .sig files and latest.json
-
 ## [1.1.8] - 2026-12-01
-
-Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.8:
 
@@ -228,8 +220,6 @@ New in 1.1.8:
 
 ## [1.1.7] - 2026-12-01
 
-Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
-
 New in 1.1.7:
 
 - Advanced Search no longer gets stuck on skeleton cards: removed the useSearchParams suspension that could hang the static Tauri export indefinitely
@@ -238,8 +228,6 @@ New in 1.1.7:
 
 ## [1.1.6] - 2026-12-01
 
-Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
-
 New in 1.1.6:
 
 - Browse & Filter no longer gets stuck loading: requests time out and show a Retry button, and filter changes avoid a router navigation that could hang the static build
@@ -247,8 +235,6 @@ New in 1.1.6:
 - Load more and the 2/3/4 column controls verified working
 
 ## [1.1.5] - 2026-11-30
-
-Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.5:
 
@@ -273,8 +259,6 @@ New in 1.1.5:
 - **macOS notarization is wired up**: the release workflow signs and notarizes the macOS builds as soon as the Apple Developer credentials are available.
 
 ## [1.1.3] - 2026-11-29
-
-Download **RiftWatch-1.1.3-windows-x64-setup.exe** below and run it. The .sig files and latest.json are used by the built-in updater.
 
 New in 1.1.3:
 
