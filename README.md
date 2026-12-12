@@ -6,15 +6,21 @@ Website: [shamanthbshetty.github.io/riftwatch](https://shamanthbshetty.github.io
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `RiftWatch_<version>_x64-setup.exe` (NSIS) |
-| macOS Intel | `RiftWatch_<version>_x64.dmg` |
-| macOS Apple Silicon | `RiftWatch_<version>_aarch64.dmg` |
-| Linux x64 | `RiftWatch_<version>_amd64.AppImage` |
+| Windows x64 | `RiftWatch-<version>-windows-x64-setup.exe` (NSIS) |
+| macOS Intel | `RiftWatch-<version>-macos-x64.dmg` |
+| macOS Apple Silicon | `RiftWatch-<version>-macos-arm64.dmg` |
+| Linux x64 | `RiftWatch-<version>-linux-x64.AppImage` |
 
 Each installer ships with a `.sig` signature next to it, plus a `latest.json`
 update feed. No `.msi`, `.deb` or `.rpm` packages are published.
 
-macOS builds are unsigned unless Apple signing secrets are configured in the release environment. If Gatekeeper blocks the app, open it once with right-click → Open, or run `xattr -d com.apple.quarantine /Applications/RiftWatch.app`.
+macOS builds are unsigned until Apple Developer credentials are configured in the release environment. If Gatekeeper blocks the app, move it to Applications and clear the quarantine flag:
+
+```bash
+xattr -cr /Applications/RiftWatch.app
+```
+
+Then open RiftWatch again. Right-click → Open also works for a one-off.
 
 Built with Next.js, React, TypeScript, Tauri v2 and a Rust/Axum backend. The frontend ships as a static export inside the desktop app — there is no web deployment of the player itself.
 
@@ -58,6 +64,7 @@ Great if you are looking for an open-source alternative to paid anime streaming 
   number keys jump by 10%). Media keys are supported on Windows; macOS may not
   let a third-party app bind them.
 - Settings → **What's New** shows the latest GitHub release notes; auto-updates are signed.
+- A one-time guided tour on first launch spotlights the real controls — search, the EN/JP title toggle, your watchlist and Settings. Replay it any time from the **?** button in the nav bar.
 - Rolling local backups (newest 5) plus manual Export/Import in Settings.
 - Remembers window size/position, with a **Reset window** button in Settings.
 - "Save offline" stores media in a `downloads` folder inside the app config directory:
@@ -180,5 +187,10 @@ key means existing installs cannot verify future updates, so back it up.
 
 The release workflow builds a matrix of Windows x64, macOS Intel, macOS Apple
 Silicon and Linux x64, then uploads the installers, `.sig` files and a generated
-`latest.json` to a single **draft** release. Publish that draft so
-`releases/latest/download/latest.json` points at the new version.
+`latest.json` to a single **draft** release. The workflow then renames every
+asset to the `RiftWatch-<version>-<platform>-<arch>` scheme, rewrites the
+updater feed to match, drops the packages RiftWatch does not publish and
+publishes the release — so pushing the tag is all it takes.
+
+The macOS builds also carry a `.app.tar.gz` next to the `.dmg`: the `.dmg` is
+what a person installs, the tarball is what the in-app updater downloads.

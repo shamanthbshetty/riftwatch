@@ -102,8 +102,8 @@ Releases are **not** cut automatically. The sequence is:
    files.
 3. Commit, tag `v<version>` and push the tag. The tag push is what starts
    `.github/workflows/desktop-release.yml`.
-4. The workflow builds a draft release and uploads the assets. Publish the
-   draft.
+4. The workflow builds a draft release, uploads the assets, renames them, rewrites
+   the updater feed and publishes the release. Nothing has to be clicked.
 
 ### Release asset rules
 
@@ -111,16 +111,32 @@ Every release contains **exactly** these eleven assets — nothing else:
 
 | Asset | Platform |
 | --- | --- |
-| `RiftWatch_<version>_amd64.AppImage` + `.sig` | Linux x64 |
-| `RiftWatch_<version>_x64-setup.exe` + `.sig` | Windows x64 |
-| `RiftWatch_aarch64.app.tar.gz` + `.sig` | macOS Apple Silicon |
-| `RiftWatch_<version>_aarch64.dmg` | macOS Apple Silicon |
-| `RiftWatch_x64.app.tar.gz` + `.sig` | macOS Intel |
-| `RiftWatch_<version>_x64.dmg` | macOS Intel |
+| `RiftWatch-<version>-linux-x64.AppImage` + `.sig` | Linux x64 |
+| `RiftWatch-<version>-windows-x64-setup.exe` + `.sig` | Windows x64 |
+| `RiftWatch-<version>-macos-arm64.app.tar.gz` + `.sig` | macOS Apple Silicon |
+| `RiftWatch-<version>-macos-arm64.dmg` | macOS Apple Silicon |
+| `RiftWatch-<version>-macos-x64.app.tar.gz` + `.sig` | macOS Intel |
+| `RiftWatch-<version>-macos-x64.dmg` | macOS Intel |
 | `latest.json` | the updater feed |
 
+The macOS `.app.tar.gz` is the file the in-app updater downloads; the `.dmg` is
+the one a person installs.
+
 No `.deb`, `.rpm` or `.msi` packages. If the workflow ever produces extra
-assets, delete them before publishing.
+assets, `scripts/prune-release-assets.mjs` removes them before publishing.
+
+### Rebuilding a release
+
+Two helpers exist for when a published release needs repairing:
+
+- `scripts/rebuild-latest-json.mjs <tag>` rebuilds the updater feed from the
+  signature files attached to the release. The `.sig` assets *are* the feed's
+  signatures, so the feed can always be reconstructed without the signing key.
+- `scripts/verify-release-signatures.mjs <tag>` checks each binary against the
+  signature next to it, using the public key in `src-tauri/tauri.conf.json`.
+
+`scripts/rename-release-assets.mjs` renames the assets of a release and
+`scripts/publish-release.mjs` flips a draft to published.
 
 ### Release notes
 
