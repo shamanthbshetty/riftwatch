@@ -248,25 +248,41 @@ New in 1.1.3:
 
 ## [1.1.2] - 2026-11-27
 
-Download `-setup.exe` below, then launch RiftWatch.
-
-The `.sig` file next to it is used by the built-in updater and is generated automatically by the release workflow.
-
-**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.1...v1.1.2
+### Fixed
+- **Dubbed episodes really play in dub**: a server that only served the Japanese audio was picked over the real dub, so choosing dub fell back to Japanese. Real dub sources are now preferred, and subtitles start off in dub mode.
+- **The server you picked sticks**: the chosen provider is remembered when you move on to the next episode or to another show, instead of snapping back to the first entry.
 
 ## [1.1.1] - 2026-11-27
 
-Download `-setup.exe` below, then launch RiftWatch.
+### New
+- **Keyboard and media-key control**: N and P jump between episodes, and the Windows media keys work even while the app is in the background.
+- **Offline downloads**: an episode can be saved straight from the player as an MP4, and a pure-Rust HLS downloader grabs the playlist and its segments without needing ffmpeg.
+- **Search filters and bulk marking**: filter the search results and mark a whole season as watched in one go.
+- **Automatic backups**: the app keeps five rolling snapshots of its data, so a bad write can never lose everything.
+- **The window remembers where it was**: it reopens at the same size and position, with a reset button in Settings.
 
-The `.sig` file next to it is used by the built-in updater and is generated automatically by the release workflow.
+### Changed
+- **Settings was simplified**: the Playback and Window sections are gone and "What's New" moved to the bottom, with the full release notes opening in your browser.
+- **The download button moved into the player**, so saving an episode is one click away while you watch it.
 
-**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.0...v1.1.1
+### Fixed
+- **The window opens centred** on launch and no longer shows the WebView2 right-click menu over the app.
+- **Movie history entries keep their poster** and can be removed again.
 
 ## [1.1.0] - 2026-11-27
 
-Download `-setup.exe` below, then launch RiftWatch.
+### New
+- **RiftWatch is a desktop app now**: the web-only project became a native application built with Tauri — a real window with the Rust backend bundled next to it. The Windows installer is attached below.
+- **The app updates itself**: a signed updater checks for new releases at startup and offers the install from a native prompt.
+- **A release pipeline that builds every platform**: continuous integration now builds the desktop app, the web export and the Rust backend on every push, and produces signed installers.
+- **"You might like" learns from your history**: the recommendations are now weighted by the genres you actually watch, using the complete watch history.
+- **Episode titles are cached locally**: reopening a show no longer re-fetches the episode list every time.
 
-The `.sig` file next to it is used by the built-in updater and is generated automatically by the release workflow.
+### Fixed
+- **Subtitles work in the desktop build**: caption tracks were dropped on the way into the app and are now passed on to the player.
+- **The watch history collapses across aliases**: the same show reached through a different id (TMDB, AniList or a title alias) is one entry now, not three.
+- **The trailer modal no longer leaves black pillars**: the player fills short windows and the right-hand edge no longer clips.
+- **Deep links work in the packaged app**: dynamic routes are resolved from the URL, and the asset resolver serves the app shell instead of the home page.
 
 ## [1.0.2] - 2026-11-23
 

@@ -178,27 +178,6 @@ jobs:
           cat .github/release-body.md >> "$GITHUB_OUTPUT"
           echo "RW_EOF" >> "$GITHUB_OUTPUT"
 
-      # tauri-action only uploads the AppImage on Linux — the deb and rpm are
-      # uploaded by hand so the release carries the full package set.
-      - name: Upload Linux packages
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(
-            src-tauri/target/release/bundle/deb/RiftWatch_*.deb
-            src-tauri/target/release/bundle/deb/RiftWatch_*.deb.sig
-            src-tauri/target/release/bundle/rpm/RiftWatch-*.rpm
-            src-tauri/target/release/bundle/rpm/RiftWatch-*.rpm.sig
-          )
-          if [ ${#files[@]} -gt 0 ]; then
-            gh release upload "${{ inputs.tag || github.ref_name }}" "${files[@]}" \
-              --repo "$GITHUB_REPOSITORY" --clobber
-          fi
-
       - name: Build and upload installer
         uses: tauri-apps/tauri-action@v0
         env:
@@ -256,3 +235,11 @@ jobs:
           TAG: ${{ steps.newtag.outputs.new }}
         run: |
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      # Drop the packages RiftWatch does not publish (the MSI, the deb/rpm
+      # packages and the extra AppImage tarball).
+      - name: Prune release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.newtag.outputs.new }}
+        run: node scripts/prune-release-assets.mjs "$TAG"

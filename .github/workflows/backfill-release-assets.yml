@@ -155,32 +155,19 @@ jobs:
           ref: main
           path: tooling
 
-      - name: Upload Linux packages
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE: ${{ inputs.release }}
-        run: |
-          set -euo pipefail
-          # tauri-action only uploads the AppImage on Linux — the deb and rpm
-          # are uploaded by hand so the release carries the full package set.
-          shopt -s nullglob
-          files=(
-            src-tauri/target/release/bundle/deb/RiftWatch_*.deb
-            src-tauri/target/release/bundle/deb/RiftWatch_*.deb.sig
-            src-tauri/target/release/bundle/rpm/RiftWatch-*.rpm
-            src-tauri/target/release/bundle/rpm/RiftWatch-*.rpm.sig
-          )
-          if [ ${#files[@]} -gt 0 ]; then
-            gh release upload "$RELEASE" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-          fi
-
       - name: Rename assets
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/scripts/rename-release-assets.mjs "${{ inputs.release }}"
+
+      # Drop the packages RiftWatch does not publish (the MSI, the deb/rpm
+      # packages and the extra AppImage tarball).
+      - name: Prune release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/scripts/prune-release-assets.mjs "${{ inputs.release }}"
 
   backend:
     name: Build standalone backend
