@@ -30,15 +30,32 @@ function run(args, input) {
   });
 }
 
+/** Run a command, retrying while the network hiccups. */
+function exec(args, options = {}) {
+  let lastError;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return execFileSync("gh", args, options);
+    } catch (error) {
+      lastError = error;
+      const message = (error.stderr ?? "").toString();
+      // A 404 is a real answer — only retry on transport failures.
+      if (message.includes("HTTP 404") || message.includes("HTTP 422")) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
 function ghJson(method, path, body) {
   const args = ["api", "-X", method, path];
   const opts = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
   let out;
   if (body !== undefined) {
     args.push("--input", "-");
-    out = execFileSync("gh", args, { ...opts, input: JSON.stringify(body) });
+    out = exec(args, { ...opts, input: JSON.stringify(body) });
   } else {
-    out = execFileSync("gh", args, opts);
+    out = exec(args, opts);
   }
   return out.trim() ? JSON.parse(out) : null;
 }
@@ -47,8 +64,9 @@ function ghJson(method, path, body) {
  * Find a release by tag.
  *
  * `GET /releases/tags/{tag}` only sees published releases — a draft 404s.
- * The list endpoint does return drafts, so fall back to it and match on the
- * tag name.
+ * The list endpoint does return drafts, but it reports a draft's tag as
+ * "untagged-<hash>" while the release itself still carries the real tag
+ * name. So: list the releases, then ask each draft for its own tag.
  */
 export function findRelease(tag) {
   try {
@@ -59,13 +77,22 @@ export function findRelease(tag) {
   }
   const all = ghJson("GET", `repos/${REPO}/releases?per_page=100`) ?? [];
   const match = all.find((r) => r.tag_name === tag);
-  if (!match) throw new Error(`release ${tag} not found`);
-  return match;
+  if (match) return match;
+  for (const draft of all.filter((r) => r.draft)) {
+    const full = ghJson("GET", `repos/${REPO}/releases/${draft.id}`);
+    if (full?.tag_name === tag) return full;
+  }
+  throw new Error(`release ${tag} not found`);
 }
 
-/** Set the release notes without touching the tag or the title. */
-function setReleaseBody(releaseId, body) {
-  ghJson("PATCH", `repos/${REPO}/releases/${releaseId}`, { body });
+/**
+ * Set the release notes without touching the tag or the title.
+ *
+ * The tag has to travel with the request: patching a draft without it makes
+ * GitHub detach the release from its tag and call it "untagged-<hash>".
+ */
+function setReleaseBody(releaseId, body, tag) {
+  ghJson("PATCH", `repos/${REPO}/releases/${releaseId}`, { body, tag_name: tag });
 }
 
 /** The GitHub token — from the environment, or from the gh CLI's session. */
@@ -297,7 +324,7 @@ async function renameRelease(oldTag, newTag) {
 async function setBody(tag) {
   const ver = linearVersion(tag);
   const release = findRelease(tag);
-  setReleaseBody(release.id, changelogBody(tag));
+  setReleaseBody(release.id, changelogBody(tag), tag);
   await new Promise((r) => setTimeout(r, 3000));
   const check = findRelease(tag);
   if (!check.body?.startsWith(`## What's new in ${ver}`)) {

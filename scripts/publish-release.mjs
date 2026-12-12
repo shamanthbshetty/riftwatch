@@ -25,8 +25,23 @@ if (!release.draft) {
   process.exit(0);
 }
 
-execFileSync("gh", ["api", "-X", "PATCH", `repos/${REPO}/releases/${release.id}`, "-F", "draft=false"], {
-  encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
-});
+execFileSync(
+  "gh",
+  [
+    "api",
+    "-X",
+    "PATCH",
+    `repos/${REPO}/releases/${release.id}`,
+    "-F",
+    "draft=false",
+    // The tag travels with the request — patching a draft without it makes
+    // GitHub detach the release from its tag.
+    "-f",
+    `tag_name=${tag}`,
+  ],
+  {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  },
+);
 console.log(`${tag} published`);

@@ -19,7 +19,7 @@ import { findRelease } from "./rename-release-assets.mjs";
 const REPO = process.env.GITHUB_REPOSITORY || "shamanthbshetty/riftwatch";
 
 /** Suffixes that are never published. */
-const UNWANTED = [/\.msi$/i, /\.deb$/i, /\.rpm$/i, /\.appimage\.tar\.gz$/i];
+const UNWANTED = [/\.msi(\.sig)?$/i, /\.deb(\.sig)?$/i, /\.rpm(\.sig)?$/i, /\.appimage\.tar\.gz$/i];
 
 function ghJson(method, path) {
   const out = execFileSync("gh", ["api", "-X", method, path], {
