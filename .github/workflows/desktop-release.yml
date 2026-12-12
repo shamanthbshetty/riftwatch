@@ -39,31 +39,10 @@ jobs:
             echo "::error::missing $BODY_FILE — write the changelog before tagging" >&2
             exit 1
           fi
-          BODY=$(cat "$BODY_FILE")
-          existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id 2>/dev/null || true)
-          # gh writes error JSON to stdout on 404 — only accept a numeric id.
-          case "$existing" in
-            ''|*[!0-9]*) existing= ;;
-          esac
-          if [ -n "$existing" ]; then
-            echo "id=$existing" >> "$GITHUB_OUTPUT"
-            # A re-released tag (fixes folded into the latest version) must pick
-            # up the current changelog, otherwise the published notes stay stale.
-            # tauri-action skips the body update when releaseId is supplied, so
-            # it has to happen here.
-            gh api "repos/${GITHUB_REPOSITORY}/releases/${existing}" \
-              --method PATCH \
-              -f body="$BODY" > /dev/null
-          else
-            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
-              -f tag_name="$TAG" \
-              -f name="RiftWatch $TAG" \
-              -f body="$BODY" \
-              -F draft=true \
-              -F prerelease=false \
-              --jq .id)
-            echo "id=$id" >> "$GITHUB_OUTPUT"
-          fi
+          # The script finds the release even when it is still a draft, which
+          # the "get a release by tag" endpoint cannot see.
+          id=$(node scripts/prepare-release.mjs "$TAG" --body-file "$BODY_FILE")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.name }}

@@ -81,7 +81,6 @@ const feed = {
   pub_date: release.published_at ?? new Date().toISOString(),
   platforms,
 };
-
 const json = JSON.stringify(feed, null, 2) + "\n";
 const out = join(dir, "latest.json");
 writeFileSync(out, json, "utf8");

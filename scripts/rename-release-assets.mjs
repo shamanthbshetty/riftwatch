@@ -223,16 +223,21 @@ export function changelogBody(oldTag) {
 }
 
 /** Point every updater URL in latest.json at the renamed assets. */
-function rewriteLatestJson(text, oldTag, newTag) {
+function rewriteLatestJson(text, oldTag, newTag, notes) {
   const newVer = linearVersion(newTag);
   const data = JSON.parse(text);
   data.version = newVer;
   // The updater feed doubles as the "what's new" source for the in-app
   // update prompt, so it carries the same notes as the release page.
-  try {
-    data.notes = changelogBody(newTag).trim();
-  } catch {
-    // No changelog section for this version — keep whatever notes exist.
+  const body = notes?.trim();
+  if (body) {
+    data.notes = body;
+  } else {
+    try {
+      data.notes = changelogBody(newTag).trim();
+    } catch {
+      // No changelog section for this version — keep whatever notes exist.
+    }
   }
   for (const platform of Object.values(data.platforms ?? {})) {
     let url = String(platform.url ?? "");
@@ -289,7 +294,7 @@ async function renameRelease(oldTag, newTag) {
       "-H",
       "Accept: application/octet-stream",
     ]);
-    const rewritten = rewriteLatestJson(raw, oldTag, newTag);
+    const rewritten = rewriteLatestJson(raw, oldTag, newTag, release.body);
     ghJson("DELETE", `repos/${REPO}/releases/assets/${latestAsset.id}`);
     const dir = join(tmpdir(), `riftwatch-latest-${newVer}`);
     mkdirSync(dir, { recursive: true });
