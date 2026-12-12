@@ -225,7 +225,7 @@ jobs:
           OLD_TAG: ${{ inputs.tag || github.ref_name }}
           NEW_TAG: ${{ steps.newtag.outputs.new }}
         run: |
-          node scripts/rename-release-assets.mjs "$OLD_TAG" "$NEW_TAG"
+          node ${{ github.workspace }}/scripts/rename-release-assets.mjs "$OLD_TAG" "$NEW_TAG"
 
       # Publish the NEW tag (the rename script keeps it as draft; we just undraft it).
       - name: Publish release
