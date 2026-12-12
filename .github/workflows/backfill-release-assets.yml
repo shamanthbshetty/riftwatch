@@ -72,6 +72,26 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The tooling comes from main: the release scripts are not part of the
+      # old commit the binaries are built from.
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: tooling
+
+      # The binaries are built from an old commit, so they would report the
+      # old version (0.3.19) while being published as v1.1.19. Stamp the
+      # version before anything is compiled.
+      - name: Set the release version
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE#v}"
+          node tooling/scripts/set-version.mjs --root . "$VERSION"
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -149,12 +169,6 @@ jobs:
           updaterJsonPreferNsis: ${{ matrix.prefer_nsis }}
           args: --config src-tauri/tauri.updater.conf.json
 
-      - name: Checkout release tooling
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: tooling
-
       - name: Rename assets
         shell: bash
         env:
@@ -179,6 +193,25 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The tooling comes from main: the release scripts are not part of the
+      # old commit the backend is built from.
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: tooling
+
+      # The backend is built from an old commit, so it would report the old
+      # version (0.2.0) while being published as v1.0.0.
+      - name: Set the release version
+        shell: bash
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE#v}"
+          node tooling/scripts/set-version.mjs --root . "$VERSION"
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -201,12 +234,6 @@ jobs:
           $asset = "riftwatch-backend-v$version-windows-x64.exe"
           Copy-Item rust-backend/target/release/riftwatch-backend.exe $asset
           gh release upload $env:RELEASE $asset --repo $env:GITHUB_REPOSITORY --clobber
-
-      - name: Checkout release tooling
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: tooling
 
       - name: Rename assets
         shell: bash

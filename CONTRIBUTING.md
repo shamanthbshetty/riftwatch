@@ -138,6 +138,15 @@ Two helpers exist for when a published release needs repairing:
 `scripts/rename-release-assets.mjs` renames the assets of a release and
 `scripts/publish-release.mjs` flips a draft to published.
 
+### The version of a release
+
+`scripts/set-version.mjs <version>` writes the version into every manifest
+(`package.json`, the lock files, `src-tauri/tauri.conf.json` and both Cargo
+manifests). The release workflows call it with the tag before anything is
+compiled, so the app always reports the version it is published under — even
+when the binaries are rebuilt from an older commit, as the historical releases
+are.
+
 ### Release notes
 
 Changelog only: `Fixed` and `Changed` sections, describing what the user sees.

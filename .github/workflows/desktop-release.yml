@@ -102,6 +102,22 @@ jobs:
             pkg-config \
             build-essential
 
+      # The tag is the source of truth for the version. Stamping it before
+      # anything is compiled guarantees the app reports the version it is
+      # published under, even if a manifest was forgotten.
+      - name: Set the release version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          if [ -f scripts/set-version.mjs ]; then
+            node scripts/set-version.mjs --root . "$VERSION"
+          else
+            echo "::warning::scripts/set-version.mjs is missing — keeping the version in the manifests"
+          fi
+
       - name: Install dependencies
         run: npm ci
 
