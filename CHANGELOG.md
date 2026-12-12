@@ -408,4 +408,4 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.19...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.20...HEAD
