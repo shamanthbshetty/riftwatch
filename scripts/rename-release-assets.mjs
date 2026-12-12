@@ -14,7 +14,7 @@
 // Both modes use the `gh` CLI (already authenticated in CI and locally).
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -300,11 +300,16 @@ async function renameRelease(oldTag, newTag) {
     const rewritten = rewriteLatestJson(raw, oldTag, newTag, release.body);
     ghJson("DELETE", `repos/${REPO}/releases/assets/${latestAsset.id}`);
     const dir = join(tmpdir(), `riftwatch-latest-${newVer}`);
+    rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, "latest.json");
     writeFileSync(tmp, rewritten, "utf8");
-    await uploadBinary(release.id, tmp, "latest.json");
-    unlinkSync(tmp);
+    try {
+      await uploadBinary(release.id, tmp, "latest.json");
+    } finally {
+      // The scratch folder does not stay behind.
+      rmSync(dir, { recursive: true, force: true });
+    }
     console.log("  latest.json rewritten");
   }
 

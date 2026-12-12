@@ -10,7 +10,7 @@
 //   node scripts/rebuild-latest-json.mjs <tag> [--dry-run]
 
 import { execFileSync } from "node:child_process";
-import { writeFileSync, mkdtempSync } from "node:fs";
+import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { findRelease, uploadBinary } from "./rename-release-assets.mjs";
@@ -57,45 +57,50 @@ function download(assetId, target) {
 const dir = mkdtempSync(join(tmpdir(), "riftwatch-latest-"));
 const platforms = {};
 
-for (const [key, artifact] of PLATFORMS) {
-  const name = `${prefix}${artifact}`;
-  const sig = assets.get(`${name}.sig`);
-  if (!sig) {
-    console.log(`  skip ${key}: ${name}.sig is missing`);
-    continue;
+try {
+  for (const [key, artifact] of PLATFORMS) {
+    const name = `${prefix}${artifact}`;
+    const sig = assets.get(`${name}.sig`);
+    if (!sig) {
+      console.log(`  skip ${key}: ${name}.sig is missing`);
+      continue;
+    }
+    // The .sig asset already holds the base64 of the minisign signature block,
+    // and that is exactly what the updater feed carries.
+    const signature = download(sig.id, join(dir, `${key}.sig`))
+      .toString("utf8")
+      .trim();
+    platforms[key] = {
+      signature,
+      url: `https://github.com/${REPO}/releases/download/${tag}/${name}`,
+    };
   }
-  // The .sig asset already holds the base64 of the minisign signature block,
-  // and that is exactly what the updater feed carries.
-  const signature = download(sig.id, join(dir, `${key}.sig`))
-    .toString("utf8")
-    .trim();
-  platforms[key] = {
-    signature,
-    url: `https://github.com/${REPO}/releases/download/${tag}/${name}`,
+
+  const feed = {
+    version,
+    notes: release.body ?? "",
+    pub_date: release.published_at ?? new Date().toISOString(),
+    platforms,
   };
-}
+  const json = JSON.stringify(feed, null, 2) + "\n";
+  const out = join(dir, "latest.json");
+  writeFileSync(out, json, "utf8");
 
-const feed = {
-  version,
-  notes: release.body ?? "",
-  pub_date: release.published_at ?? new Date().toISOString(),
-  platforms,
-};
-const json = JSON.stringify(feed, null, 2) + "\n";
-const out = join(dir, "latest.json");
-writeFileSync(out, json, "utf8");
+  if (dryRun) {
+    console.log(json);
+    process.exit(0);
+  }
 
-if (dryRun) {
-  console.log(json);
-  process.exit(0);
+  const existing = assets.get("latest.json");
+  if (existing) {
+    execFileSync("gh", ["api", "-X", "DELETE", `repos/${REPO}/releases/assets/${existing.id}`], {
+      encoding: "utf8",
+    });
+    console.log("removed the old latest.json");
+  }
+  await uploadBinary(release.id, out, "latest.json");
+  console.log(`${tag}: latest.json rebuilt with ${Object.keys(platforms).length} platform(s)`);
+} finally {
+  // The scratch folder does not stay behind.
+  rmSync(dir, { recursive: true, force: true });
 }
-
-const existing = assets.get("latest.json");
-if (existing) {
-  execFileSync("gh", ["api", "-X", "DELETE", `repos/${REPO}/releases/assets/${existing.id}`], {
-    encoding: "utf8",
-  });
-  console.log("removed the old latest.json");
-}
-await uploadBinary(release.id, out, "latest.json");
-console.log(`${tag}: latest.json rebuilt with ${Object.keys(platforms).length} platform(s)`);
