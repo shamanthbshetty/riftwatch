@@ -106,31 +106,28 @@ function token() {
  * Upload a binary file to a release.
  *
  * Binary uploads must go to uploads.github.com — api.github.com answers 404
- * when the release is still a draft.
+ * when the release is still a draft. Node's own fetch keeps this working on
+ * the Linux and macOS runners, where curl.exe does not exist.
  */
-export function uploadBinary(releaseId, filePath, name) {
-  const out = execFileSync(
-    "curl.exe",
-    [
-      "-sS",
-      "-X",
-      "POST",
-      "-H",
-      `Authorization: Bearer ${token()}`,
-      "-H",
-      "Accept: application/vnd.github+json",
-      "-H",
-      "Content-Type: application/octet-stream",
-      "--data-binary",
-      `@${filePath}`,
-      `https://uploads.github.com/repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
-    ],
-    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+export async function uploadBinary(releaseId, filePath, name) {
+  const response = await fetch(
+    `https://uploads.github.com/repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/octet-stream",
+        "User-Agent": "riftwatch-release-tooling",
+      },
+      body: readFileSync(filePath),
+    },
   );
-  if (!out.trim()) throw new Error(`upload of ${name} returned nothing`);
-  const parsed = JSON.parse(out);
-  if (parsed.message) throw new Error(`upload of ${name} failed: ${parsed.message}`);
-  return parsed;
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(`upload of ${name} failed: ${response.status} ${text.slice(0, 200)}`);
+  }
+  return JSON.parse(text);
 }
 
 /** Linear version mapping: 0.2.x → 1.0.x, 0.3.x → 1.1.x */
@@ -306,7 +303,7 @@ async function renameRelease(oldTag, newTag) {
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, "latest.json");
     writeFileSync(tmp, rewritten, "utf8");
-    uploadBinary(release.id, tmp, "latest.json");
+    await uploadBinary(release.id, tmp, "latest.json");
     unlinkSync(tmp);
     console.log("  latest.json rewritten");
   }

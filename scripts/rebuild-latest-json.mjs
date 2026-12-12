@@ -97,5 +97,5 @@ if (existing) {
   });
   console.log("removed the old latest.json");
 }
-uploadBinary(release.id, out, "latest.json");
+await uploadBinary(release.id, out, "latest.json");
 console.log(`${tag}: latest.json rebuilt with ${Object.keys(platforms).length} platform(s)`);
