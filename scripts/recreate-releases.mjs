@@ -52,7 +52,7 @@ const months = [
   "December",
 ];
 const sorted = [...MAP].sort((a, b) => (a.date < b.date ? -1 : 1));
-for (const [index, entry] of sorted.entries()) {
+for (const entry of sorted) {
   const tag = entry.new;
   const body = changelogBody(entry.old);
   const isLatest = entry.new === "v1.1.19";
