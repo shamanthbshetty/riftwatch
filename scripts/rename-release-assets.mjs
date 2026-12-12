@@ -137,6 +137,13 @@ function rewriteLatestJson(text, oldTag, newTag) {
   const newVer = linearVersion(newTag);
   const data = JSON.parse(text);
   data.version = newVer;
+  // The updater feed doubles as the "what's new" source for the in-app
+  // update prompt, so it carries the same notes as the release page.
+  try {
+    data.notes = changelogBody(newTag).trim();
+  } catch {
+    // No changelog section for this version — keep whatever notes exist.
+  }
   for (const platform of Object.values(data.platforms ?? {})) {
     let url = String(platform.url ?? "");
     url = url.replace(`/download/${oldTag}/`, `/download/${newTag}/`);
@@ -158,11 +165,12 @@ async function renameRelease(oldTag, newTag) {
   // in the same edit. So: rename first, set the body LAST (after assets and
   // the old-tag cleanup), then verify.
   if (renumbering) {
-    run(["release", "edit", oldTag, "--repo", REPO, "--tag", newTag, "--title", newTag]);
+    run(["release", "edit", oldTag, "--repo", REPO, "--tag", newTag, "--title", `RiftWatch ${newTag}`]);
     console.log(`${oldTag} -> ${newTag}: tag and title updated`);
   }
 
   let latestAsset = null;
+  const existingNames = new Set(release.assets.map((a) => a.name));
   for (const asset of release.assets) {
     if (asset.name === "latest.json") {
       latestAsset = asset;
@@ -171,6 +179,13 @@ async function renameRelease(oldTag, newTag) {
     const renamed = newAssetName(asset.name, newTag);
     if (renamed === asset.name) {
       console.log(`  keeping ${asset.name}`);
+      continue;
+    }
+    // A re-run can leave both the old and the new name in place — the
+    // already renamed asset wins, the leftover is dropped.
+    if (existingNames.has(renamed)) {
+      ghJson("DELETE", `repos/${REPO}/releases/assets/${asset.id}`);
+      console.log(`  dropped duplicate ${asset.name} (${renamed} already exists)`);
       continue;
     }
     ghJson("PATCH", `repos/${REPO}/releases/assets/${asset.id}`, { name: renamed });
