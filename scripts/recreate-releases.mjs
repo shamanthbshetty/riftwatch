@@ -37,29 +37,14 @@ if (!dryRun) {
 }
 
 // 2. recreate them oldest first.
-const months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 const sorted = [...MAP].sort((a, b) => (a.date < b.date ? -1 : 1));
 for (const entry of sorted) {
   const tag = entry.new;
   const body = changelogBody(entry.old);
   const isLatest = entry.new === "v1.1.19";
-  const [y, m, d] = entry.date.split("T")[0].split("-").map(Number);
   const payload = {
     tag_name: tag,
-    name: `RiftWatch ${tag} — ${d} ${months[m - 1]} ${y}`,
+    name: `RiftWatch ${tag}`,
     body,
     draft: false,
     prerelease: false,
