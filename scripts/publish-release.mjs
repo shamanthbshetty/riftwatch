@@ -25,9 +25,8 @@ if (!release.draft) {
   process.exit(0);
 }
 
-execFileSync(
-  "gh",
-  ["api", "-X", "PATCH", `repos/${REPO}/releases/${release.id}`, "-F", "draft=false"],
-  { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-);
+execFileSync("gh", ["api", "-X", "PATCH", `repos/${REPO}/releases/${release.id}`, "-F", "draft=false"], {
+  encoding: "utf8",
+  maxBuffer: 64 * 1024 * 1024,
+});
 console.log(`${tag} published`);

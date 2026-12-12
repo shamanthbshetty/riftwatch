@@ -68,21 +68,42 @@ function setReleaseBody(releaseId, body) {
   ghJson("PATCH", `repos/${REPO}/releases/${releaseId}`, { body });
 }
 
-/** Upload a file to a release by id — works for drafts too. */
-function uploadAsset(releaseId, filePath, name) {
+/** The GitHub token — from the environment, or from the gh CLI's session. */
+function token() {
+  const fromEnv = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (fromEnv) return fromEnv;
+  return execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+}
+
+/**
+ * Upload a binary file to a release.
+ *
+ * Binary uploads must go to uploads.github.com — api.github.com answers 404
+ * when the release is still a draft.
+ */
+export function uploadBinary(releaseId, filePath, name) {
   const out = execFileSync(
-    "gh",
+    "curl.exe",
     [
-      "api",
+      "-sS",
       "-X",
       "POST",
-      `repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
-      "--input",
-      filePath,
+      "-H",
+      `Authorization: Bearer ${token()}`,
+      "-H",
+      "Accept: application/vnd.github+json",
+      "-H",
+      "Content-Type: application/octet-stream",
+      "--data-binary",
+      `@${filePath}`,
+      `https://uploads.github.com/repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
     ],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
-  return out.trim() ? JSON.parse(out) : null;
+  if (!out.trim()) throw new Error(`upload of ${name} returned nothing`);
+  const parsed = JSON.parse(out);
+  if (parsed.message) throw new Error(`upload of ${name} failed: ${parsed.message}`);
+  return parsed;
 }
 
 /** Linear version mapping: 0.2.x → 1.0.x, 0.3.x → 1.1.x */
@@ -247,7 +268,7 @@ async function renameRelease(oldTag, newTag) {
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, "latest.json");
     writeFileSync(tmp, rewritten, "utf8");
-    uploadAsset(release.id, tmp, "latest.json");
+    uploadBinary(release.id, tmp, "latest.json");
     unlinkSync(tmp);
     console.log("  latest.json rewritten");
   }
