@@ -43,12 +43,12 @@ function ghJson(method, path, body) {
   return out.trim() ? JSON.parse(out) : null;
 }
 
-/** Linear 1.0.x mapping: 0.2.x → 1.0.x, 0.3.x → 1.0.(x+3) */
+/** Linear version mapping: 0.2.x → 1.0.x, 0.3.x → 1.1.x */
 function linearVersion(oldTag) {
   const v = oldTag.replace(/^v/, "");
   const parts = v.split(".").map(Number);
   if (parts[1] === 2) return `1.0.${parts[2]}`;
-  if (parts[1] === 3) return `1.0.${parts[2] + 3}`;
+  if (parts[1] === 3) return `1.1.${parts[2]}`;
   return v;
 }
 
@@ -75,7 +75,33 @@ export function newAssetName(name, oldTag) {
   return name;
 }
 
-/** Body for a version, taken from its CHANGELOG.md section. */
+/** "2026-12-11" -> "11 December 2026" */
+function longDate(iso) {
+  const months = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${months[m - 1]} ${y}`;
+}
+
+/**
+ * Body for a version, taken from its CHANGELOG.md section.
+ *
+ * Every release body opens with the day the release originally shipped, so
+ * the date is visible on the release page even though GitHub itself always
+ * stamps a release with the moment it was (re)published.
+ */
 export function changelogBody(oldTag) {
   const ver = linearVersion(oldTag);
   const text = readFileSync(CHANGELOG, "utf8");
@@ -89,13 +115,21 @@ export function changelogBody(oldTag) {
       break;
     }
   }
+  const header = lines[start].match(/^## \[([\d.]+)\] - (\d{4}-\d{2}-\d{2})/);
+  const released = header ? `_Released ${longDate(header[2])}_\n\n` : "";
   const section = lines
     .slice(start + 1, end)
     .join("\n")
     .trim()
-    .replace(new RegExp(`^# RiftWatch v${ver.replace(/\./g, "\\.")}\\s*\\n+`), "")
+    .replace(new RegExp(`^# RiftWatch v${ver.replace(/\./g, "\\.")}[^\\n]*\\n+`), "")
+    // Drop the link reference block at the bottom of the file.
+    .replace(/\n*\[[^\]]+\]:.*$/s, "")
     .replace(/\n{3,}/g, "\n\n");
-  return `## What's new in ${ver}\n\n${section}\n`;
+  // The first release is an introduction, not a list of changes.
+  if (ver === "1.0.0") {
+    return `# RiftWatch v1.0.0 — Initial Release\n\n${released}${section}\n`;
+  }
+  return `## What's new in ${ver}\n\n${released}${section}\n`;
 }
 
 /** Point every updater URL in latest.json at the renamed assets. */
@@ -197,17 +231,22 @@ async function setBody(tag) {
 }
 
 const [arg1, arg2] = process.argv.slice(2);
-if (!arg1) {
-  console.error("usage: rename-release-assets.mjs <tag> [<newTag>] | --body <tag>");
-  process.exit(1);
-}
-if (arg1 === "--body") {
-  if (!arg2) {
-    console.error("usage: rename-release-assets.mjs --body <tag>");
+// Only run the CLI when the file is executed directly — importing the module
+// (tests, tooling) must not touch GitHub.
+const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (invokedDirectly) {
+  if (!arg1) {
+    console.error("usage: rename-release-assets.mjs <tag> [<newTag>] | --body <tag>");
     process.exit(1);
   }
-  await setBody(arg2);
-} else {
-  await renameRelease(arg1, arg2 ?? arg1);
+  if (arg1 === "--body") {
+    if (!arg2) {
+      console.error("usage: rename-release-assets.mjs --body <tag>");
+      process.exit(1);
+    }
+    await setBody(arg2);
+  } else {
+    await renameRelease(arg1, arg2 ?? arg1);
+  }
+  console.log("done");
 }
-console.log("done");

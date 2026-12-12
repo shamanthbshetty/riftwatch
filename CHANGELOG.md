@@ -10,7 +10,17 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
-## [1.0.22] - 2026-12-11
+## [1.1.20] - 2026-12-12
+
+### Changed
+- **The tour is built on a battle-tested library**: the hand-drawn coach marks were replaced with [react-joyride](https://github.com/gilbarbara/react-joyride) (MIT, React 19 compatible). The spotlight, the tooltip and the arrowhead are now drawn by the library, so the arrow is properly proportioned and stops short of the highlight ring instead of stabbing into it. Keyboard navigation, screen-reader labels and a focus trap came with the swap.
+- **Settings no longer has a Help & Tutorial section**: it was redundant next to the **?** button in the nav bar, which stays the way to replay the tour at any time.
+
+### Fixed
+- **The tour still appears exactly once**: it opens the first time you launch the app and never again on later updates. Replay it whenever you like from **?** in the nav bar.
+- **Dub-only series no longer report "No sources found"**: some shows are indexed upstream with a dub server block but no sub block (Shin Chan, for example), so a sub request errored out even though episodes were playable. Sub now falls back to the dubbed streams, clearly labelled in the server list.
+
+## [1.1.19] - 2026-12-11
 
 ### New
 - **A quick animated tour**: first launch opens a six-step tour that spotlights the real controls — search (Ctrl+K), the EN/JP title toggle, your watchlist and Settings — with a curved arrow that sweeps in from each caption card. Reopen it any time from the ? button in the nav bar or **Settings → Replay tour**. Keyboard friendly (arrows/Esc) and respects reduced-motion.
@@ -19,10 +29,10 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The EN/JP title toggle now applies everywhere**: "You might like" recommendations and Continue Watching ignored the title-language setting, so Japanese (romaji) titles showed up even with English selected. Both rails now respect the toggle.
 
 ### Changed
-- **Settings shows your current version**: a "Current version: 1.0.21" line under Software Update, read straight from the app bundle — no network check needed to confirm where you stand.
+- **Settings shows your current version**: a "Current version: 1.1.18" line under Software Update, read straight from the app bundle — no network check needed to confirm where you stand.
 - **What's New is just a brief**: it now shows a one-line summary with a link to the full release notes, instead of dumping the entire GitHub body into a scroll box.
 
-## [1.0.21] - 2026-12-09
+## [1.1.18] - 2026-12-09
 
 ### Fixed
 - **Seeking no longer leaves the video lagging behind**: jumping forward — including an automatic intro/outro skip — could stall the decoder, especially on the 1080p stream, until you paused and resumed by hand. The app now restarts the loader and re-asserts playback when a seek lands in unbuffered data, and keeps the stall watchdog armed instead of clearing it the moment the seek finishes.
@@ -34,7 +44,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ### Changed
 - The up-next countdown never displays a negative number of seconds.
 
-## [1.0.20] - 2026-12-08
+## [1.1.17] - 2026-12-08
 
 ### Fixed
 - **The app no longer opens invisibly**: if RiftWatch was closed while it was minimized, the saved window position pointed off-screen with a zero size, so the next launch showed nothing at all — the app was running in the background with no window. The window state is now only saved when the window really has a size, and a position that is not on any screen falls back to a centered window.
@@ -50,7 +60,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The download page has a new look**: bold display type, a cinematic hero with a single playhead animation, and quieter links with hover effects.
 - **macOS explains how to open an unsigned app**: the download page gives the command that clears Gatekeeper's quarantine (`xattr -cr /Applications/RiftWatch.app`) instead of only suggesting a right-click.
 
-## [1.0.19] - 2026-12-07
+## [1.1.16] - 2026-12-07
 
 ### Added
 - **Movies and TV shows no longer depend on TMDB alone**: when TMDB is missing a key, blocked, rate limited or simply has no match, the app answers from independent providers instead — Cinemeta for movies and series, TVMaze for shows and their episode lists, and Wikidata to bridge a title to the number the stream providers need. Search, details, seasons, episodes, trailers, artwork and recommendations all keep working.
@@ -69,7 +79,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - The server you picked is kept when a stream is re-resolved, and a provider that drops out of the list no longer makes the player jump to the first entry.
 - A slow or unreachable provider no longer stalls the whole app: requests are paced, retried with a backoff, cached for a short while and temporarily bypassed when a service keeps failing.
 
-## [1.0.18] - 2026-12-05
+## [1.1.15] - 2026-12-05
 
 ### Fixed
 - **Checking for updates is fast again**: the updater no longer waits ~20 seconds when one of GitHub's CDN addresses is unreachable, so the prompt and the "Check now" button respond promptly.
@@ -91,7 +101,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The known dependency vulnerabilities are fixed**: Next.js was updated to 16.5.0 and a URL-parsing flaw in the backend's HTTP client (RUSTSEC-2026-0592) was patched. The dependency audit now reports no known vulnerabilities.
 - **The code base is smaller and easier to follow**: the store, the video player, the top bar, the anime watch page, the backend's AniList client and the anime routes were split into focused modules, the whole repository now uses one formatter, and the project gained a changelog and a contribution guide.
 
-## [1.0.17] - 2026-12-05
+## [1.1.14] - 2026-12-05
 
 ### Fixed
 - **Movies and TV shows now play in the RiftWatch player**, the same one used for anime — with the custom seek bar, saved position, subtitle menu, keyboard shortcuts and picture-in-picture — instead of a third-party embed.
@@ -104,7 +114,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The best available quality is chosen automatically**, up to 1080p when the title offers it.
 - **Iframe embeds are kept as a fallback** for titles where no direct stream is available.
 
-## [1.0.16] - 2026-12-05
+## [1.1.13] - 2026-12-05
 
 ### Fixed
 - **English subtitles are now picked automatically**: the player chooses the first genuinely English track instead of whatever the provider happened to list first, which was often Arabic or a Forced variant.
@@ -124,7 +134,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The update prompt shows the changelog for the release it is offering**, falling back to the published release notes when the update feed does not carry them.
 - **The update prompt shows download progress** with a percentage while the installer is downloading, instead of an indefinite spinner.
 
-## [1.0.15] - 2026-12-04
+## [1.1.12] - 2026-12-04
 
 ### Fixed
 - **The update prompt now looks like RiftWatch**: the native operating-system dialog has been replaced with a themed in-app popup that matches the rest of the app, shows the new version and its release notes, and offers **Install now** and **Later**.
@@ -132,7 +142,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ### Changed
 - **Settings now has a Software Update section**: use **Check now** to look for a newer release at any time, and **Install update** to apply it. This is the permanent way to update if you previously chose **Later** on the startup prompt.
 
-## [1.0.14] - 2026-12-04
+## [1.1.11] - 2026-12-04
 
 ### Fixed
 - **Home page no longer jumps while loading**: the Featured hero reserves its full 520px height and the "You might like" rail reserves its height from the first frame, so sections below stay put instead of snapping down when data arrives.
@@ -140,7 +150,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ### Improved
 - **Episode metadata loads much faster**: the full response is now cached to disk. The first visit takes ~0.5s; revisits and app restarts are ~0.05s.
 
-## [1.0.13] - 2026-12-04
+## [1.1.10] - 2026-12-04
 
 ### Fixed
 - **Fool Night and similar titles now play real dub**: some providers put Japanese and English audio in one HLS file instead of separate files. These were previously rejected as fake dubs and fell back to "Japanese audio". The player now selects the English audio track automatically.
@@ -158,11 +168,11 @@ updater feed (`latest.json`) and this file never drift apart.
 
 Installer signature files (`.sig`) and `latest.json` are included for the auto-updater.
 
-## [1.0.12] - 2026-12-02
+## [1.1.9] - 2026-12-02
 
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
-New in 1.0.12:
+New in 1.1.9:
 - **Home page & details no longer stuck loading** — restored original fetch transport (useSearchParams suspension was the actual Advanced Search bug, not the fetch)
 - **Sidecar port injected into HTML** — frontend never waits on IPC to discover the backend port
 - **CORS Private Network Access enabled** — WebView2 now allows direct http://127.0.0.1 requests
@@ -178,11 +188,11 @@ New in 1.0.12:
 
 Installers: Windows (NSIS + MSI), macOS (Intel + Apple Silicon DMG), Linux (AppImage, deb, rpm), plus .sig files and latest.json
 
-## [1.0.11] - 2026-12-01
+## [1.1.8] - 2026-12-01
 
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
-New in 1.0.11:
+New in 1.1.8:
 - Advanced Search no longer gets stuck on skeleton cards (removed useSearchParams suspension; sidecar port injected into HTML so no IPC round-trip)
 - Sidecar calls use XHR instead of Tauri's overridden fetch, which was hanging on every /api request
 - Filter buttons use the app's red accent instead of hardcoded blue
@@ -190,29 +200,29 @@ New in 1.0.11:
 - All filter controls verified end-to-end; episode range is now inclusive
 - Port discovery and fetches are time-bounded so a slow sidecar can never freeze the UI
 
-## [1.0.10] - 2026-12-01
+## [1.1.7] - 2026-12-01
 
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
-New in 1.0.10:
+New in 1.1.7:
 - Advanced Search no longer gets stuck on skeleton cards: removed the useSearchParams suspension that could hang the static Tauri export indefinitely
 - Port discovery is now time-bounded (3s max) so a slow sidecar can never freeze every /api call
 - All filter controls verified end-to-end: genre multi-select, season, year, type, status, language, rating, source, episode range (inclusive), sort, exclude-my-list, search, Filter, Clear, Load more, column views
 
-## [1.0.9] - 2026-12-01
+## [1.1.6] - 2026-12-01
 
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
-New in 1.0.9:
+New in 1.1.6:
 - Browse & Filter no longer gets stuck loading: requests time out and show a Retry button, and filter changes avoid a router navigation that could hang the static build
 - Every filter now applies correctly: genre multi-select, season, year, type, status, language, rating, source, episode range (inclusive), sort, exclude-my-list and search
 - Load more and the 2/3/4 column controls verified working
 
-## [1.0.8] - 2026-11-30
+## [1.1.5] - 2026-11-30
 
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
-New in 1.0.8:
+New in 1.1.5:
 - EN / romaji title switch in the top bar (hidden on movies); JP now means romaji, not Japanese script
 - Advanced search with custom filter controls, opened by the Filter button in search
 - Latest Episodes rail with rank left / rating right; Upcoming and Top Anime sections removed
@@ -220,15 +230,15 @@ New in 1.0.8:
 - Poster fallback tile and sidecar image proxy so covers load correctly
 - Adult titles filtered from airing data
 
-## [1.0.7] - 2026-11-29
+## [1.1.4] - 2026-11-29
 
 Installers for Windows, macOS and Linux are attached below. Pick the one for your system.
 
-## [1.0.6] - 2026-11-29
+## [1.1.3] - 2026-11-29
 
-Download **RiftWatch-1.0.6-windows-x64-setup.exe** below and run it. The .sig files and latest.json are used by the built-in updater.
+Download **RiftWatch-1.1.3-windows-x64-setup.exe** below and run it. The .sig files and latest.json are used by the built-in updater.
 
-New in 1.0.6:
+New in 1.1.3:
 - Latest Episodes and Upcoming Anime rails; Day/Week/Month top anime
 - Richer anime details: studios, season, aired date, duration, review count, EN/JP title toggle
 - Weekly airing schedule fixed to use JST day buckets and no longer collapses to a sparse fallback
@@ -236,23 +246,23 @@ New in 1.0.6:
 - Fake 'New: N dub' notifications removed; notifications now compare actual episode numbers
 - Brighter dark-mode text
 
-## [1.0.5] - 2026-11-27
+## [1.1.2] - 2026-11-27
 
 Download `-setup.exe` below, then launch RiftWatch.
 
 The `.sig` file next to it is used by the built-in updater and is generated automatically by the release workflow.
 
-**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.0.4...v1.0.5
+**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.1...v1.1.2
 
-## [1.0.4] - 2026-11-27
+## [1.1.1] - 2026-11-27
 
 Download `-setup.exe` below, then launch RiftWatch.
 
 The `.sig` file next to it is used by the built-in updater and is generated automatically by the release workflow.
 
-**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.0.3...v1.0.4
+**Full Changelog**: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.0...v1.1.1
 
-## [1.0.3] - 2026-11-27
+## [1.1.0] - 2026-11-27
 
 Download `-setup.exe` below, then launch RiftWatch.
 
@@ -327,7 +337,7 @@ Key features:
 - **Watchlist & Continue Watching** — never lose your place across restarts
 - **EN/JP title toggle** — switch between English and original titles
 - **Cross-source trailer lookup** — trailers always play in-app
-- **Diacritic-aware titles** — `ShippÅ«den` and `PokÃ©mon` normalize to plain ASCII
+- **Diacritic-aware titles** — `Shippūden` and `Pokémon` normalize to plain ASCII
 - **Dark mode** — cinema-dark theme across the app
 - **Auto-updater** — built-in update notifications and installs
 
@@ -337,4 +347,4 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.0.0...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.19...HEAD

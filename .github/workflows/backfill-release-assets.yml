@@ -1,0 +1,204 @@
+name: Backfill Release Assets
+
+# Restores the downloadable artifacts of an already published release.
+#
+# The release pages for the renumbered history were recreated from scratch,
+# which left them without binaries. This workflow rebuilds the artifacts from
+# the original tag and attaches them to the matching release:
+#
+#   release: the published release that receives the assets (e.g. v1.1.19)
+#   ref:     the original tag the binaries are built from (e.g. v0.3.19)
+#   mode:    "desktop" for the full installer set, "backend" for the
+#            standalone API backend used by the early web-only releases
+#
+# The asset names are rewritten to the "<App>-<version>-<platform>-<arch>"
+# scheme by scripts/rename-release-assets.mjs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Published release that receives the assets (e.g. v1.1.19)"
+        required: true
+        type: string
+      ref:
+        description: "Original tag to build from (e.g. v0.3.19)"
+        required: true
+        type: string
+      mode:
+        description: "desktop = full installer set, backend = standalone backend only"
+        required: true
+        default: desktop
+        type: choice
+        options:
+          - desktop
+          - backend
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-${{ inputs.release }}
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    name: Build ${{ matrix.name }}
+    if: inputs.mode == 'desktop'
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows-latest
+            sidecar: riftwatch-backend-x86_64-pc-windows-msvc.exe
+            prefer_nsis: true
+          - name: macOS Intel
+            platform: macos-15-intel
+            sidecar: riftwatch-backend-x86_64-apple-darwin
+            prefer_nsis: false
+          - name: macOS Apple Silicon
+            platform: macos-15
+            sidecar: riftwatch-backend-aarch64-apple-darwin
+            prefer_nsis: false
+          - name: Linux x64
+            platform: ubuntu-24.04
+            sidecar: riftwatch-backend-x86_64-unknown-linux-gnu
+            prefer_nsis: false
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-backend -> target
+            src-tauri -> target
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            xdg-utils \
+            libssl-dev \
+            pkg-config \
+            build-essential
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Rust backend
+        run: cargo build --release --manifest-path rust-backend/Cargo.toml
+
+      - name: Stage sidecar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path src-tauri/binaries -Force | Out-Null
+          Copy-Item rust-backend/target/release/riftwatch-backend.exe `
+            "src-tauri/binaries/${{ matrix.sidecar }}"
+
+      - name: Stage sidecar (macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          cp rust-backend/target/release/riftwatch-backend "src-tauri/binaries/${{ matrix.sidecar }}"
+          chmod +x "src-tauri/binaries/${{ matrix.sidecar }}"
+
+      - name: Resolve release
+        id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE}" --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Build and upload installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ steps.rel.outputs.id }}
+          tagName: ${{ inputs.release }}
+          releaseDraft: false
+          retryAttempts: 2
+          updaterJsonPreferNsis: ${{ matrix.prefer_nsis }}
+          args: --config src-tauri/tauri.updater.conf.json
+
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: tooling
+
+      - name: Rename assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/scripts/rename-release-assets.mjs "${{ inputs.release }}"
+
+  backend:
+    name: Build standalone backend
+    if: inputs.mode == 'backend'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-backend -> target
+
+      - name: Build Rust backend
+        run: cargo build --release --manifest-path rust-backend/Cargo.toml
+
+      - name: Upload backend
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          $version = (Select-String -Path rust-backend/Cargo.toml -Pattern '^version = "(.+)"$').Matches[0].Groups[1].Value
+          $asset = "riftwatch-backend-v$version-windows-x64.exe"
+          Copy-Item rust-backend/target/release/riftwatch-backend.exe $asset
+          gh release upload $env:RELEASE $asset --repo $env:GITHUB_REPOSITORY --clobber
+
+      - name: Checkout release tooling
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: tooling
+
+      - name: Rename assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/scripts/rename-release-assets.mjs "${{ inputs.release }}"
