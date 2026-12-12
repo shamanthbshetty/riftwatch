@@ -388,7 +388,7 @@ Key features:
 
 Downloads:
 
-- `RiftWatch-1.0.0-windows-x64-setup.exe` — Windows x64 installer
+- `riftwatch-backend-v1.0.0-windows-x64.exe` — the Windows x64 backend (the desktop app arrives with v1.1.0)
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
