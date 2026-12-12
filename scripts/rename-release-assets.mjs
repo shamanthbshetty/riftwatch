@@ -185,6 +185,12 @@ function longDate(iso) {
   return `${d} ${months[m - 1]} ${y}`;
 }
 
+/** The body of a release opens with its version — one heading or the other. */
+function bodyMatches(body, ver) {
+  const text = body ?? "";
+  return text.startsWith(`## What's new in ${ver}`) || text.startsWith(`# RiftWatch v${ver}`);
+}
+
 /**
  * Body for a version, taken from its CHANGELOG.md section.
  *
@@ -319,7 +325,7 @@ async function renameRelease(oldTag, newTag) {
     unlinkSync(tmpBody);
     await new Promise((r) => setTimeout(r, 4000));
     const check = findRelease(newTag);
-    if (!check.body?.startsWith(`## What's new in ${newVer}`)) {
+    if (!bodyMatches(check.body, newVer)) {
       throw new Error(`body for ${newTag} did not stick: ${JSON.stringify(check.body?.slice(0, 60))}`);
     }
     console.log(`  body set for ${newTag}`);
@@ -332,7 +338,7 @@ async function setBody(tag) {
   setReleaseBody(release.id, changelogBody(tag), tag);
   await new Promise((r) => setTimeout(r, 3000));
   const check = findRelease(tag);
-  if (!check.body?.startsWith(`## What's new in ${ver}`)) {
+  if (!bodyMatches(check.body, ver)) {
     throw new Error(`body for ${tag} did not stick: ${JSON.stringify(check.body?.slice(0, 60))}`);
   }
   console.log(`body set for ${tag}`);
