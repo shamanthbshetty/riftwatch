@@ -126,6 +126,7 @@ jobs:
 
       - name: Resolve release
         id: rel
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE: ${{ inputs.release }}
@@ -155,6 +156,7 @@ jobs:
           path: tooling
 
       - name: Rename assets
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/scripts/rename-release-assets.mjs "${{ inputs.release }}"
@@ -199,6 +201,7 @@ jobs:
           path: tooling
 
       - name: Rename assets
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/scripts/rename-release-assets.mjs "${{ inputs.release }}"
