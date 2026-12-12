@@ -1,38 +1,82 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { isTutorialDone, markTutorialDone, TUTORIAL_EVENT } from "@/lib/tutorial";
-import SpotlightCoach, { type SpotlightRect } from "./SpotlightCoach";
+import { Joyride, EVENTS, type EventData } from "react-joyride";
+import { isTutorialSeen, markTutorialSeen, TUTORIAL_EVENT } from "@/lib/tutorial";
 import { TUTORIAL_STEPS } from "./tutorial-steps";
 
+// The app's cinema-dark tokens, reused verbatim so the tour matches the rest
+// of the UI rather than shipping a second visual language.
+const options = {
+  primaryColor: "#E11D48",
+  backgroundColor: "#0D121C",
+  textColor: "#F2F4F8",
+  arrowColor: "#0D121C",
+  overlayColor: "rgba(6, 8, 14, 0.88)",
+  spotlightPadding: 8,
+  spotlightRadius: 14,
+  offset: 24,
+  width: 340,
+  zIndex: 9997,
+  showProgress: true,
+  showSkipButton: true,
+  hideCloseButton: true,
+  disableOverlayClose: true,
+  scrollDuration: 300,
+};
+
+const styles = {
+  tooltip: {
+    borderRadius: 16,
+    border: "1px solid #1D2532",
+    padding: 20,
+    boxShadow: "0 24px 70px rgba(0,0,0,0.55)",
+  },
+  tooltipTitle: {
+    fontFamily: "'Clash Display', 'Satoshi', system-ui, sans-serif",
+    fontWeight: 700,
+    fontSize: 20,
+    lineHeight: 1.2,
+    marginBottom: 8,
+  },
+  tooltipContent: {
+    fontFamily: "'Satoshi', system-ui, sans-serif",
+    fontSize: 14,
+    lineHeight: 1.6,
+    color: "#9AA5B8",
+  },
+  spotlight: {
+    stroke: "#E11D48",
+    strokeWidth: 2,
+  },
+  buttonPrimary: {
+    borderRadius: 8,
+    fontWeight: 600,
+    fontSize: 12,
+  },
+  buttonBack: {
+    color: "#9AA5B8",
+    fontSize: 12,
+  },
+  buttonSkip: {
+    color: "#9AA5B8",
+    fontSize: 12,
+  },
+};
+
 export default function Tutorial() {
-  const [open, setOpen] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [rect, setRect] = useState<SpotlightRect | null>(null);
-
-  const finish = useCallback(() => {
-    markTutorialDone();
-    setOpen(false);
-    setIndex(0);
-  }, []);
-
-  const next = useCallback(() => {
-    setIndex((i) => (i + 1 < TUTORIAL_STEPS.length ? i + 1 : i));
-  }, []);
-  const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
+  const [run, setRun] = useState(false);
 
   useEffect(() => {
     // Deferred so the client snapshot matches SSR before opening on first run.
     const t = window.setTimeout(() => {
-      if (!isTutorialDone()) {
-        setIndex(0);
-        setOpen(true);
+      if (!isTutorialSeen()) {
+        // Mark on open: one appearance per install, never again on updates.
+        markTutorialSeen();
+        setRun(true);
       }
     }, 0);
-    const onOpen = () => {
-      setIndex(0);
-      setOpen(true);
-    };
+    const onOpen = () => setRun(true);
     window.addEventListener(TUTORIAL_EVENT, onOpen);
     return () => {
       window.clearTimeout(t);
@@ -40,59 +84,12 @@ export default function Tutorial() {
     };
   }, []);
 
-  // Measure the target for the current step, and keep it in sync if the window
-  // resizes or the layout settles after fonts/images load.
-  useEffect(() => {
-    if (!open) return;
-    const selector = TUTORIAL_STEPS[index]?.target;
-    if (!selector) {
-      const raf = requestAnimationFrame(() => setRect(null));
-      return () => cancelAnimationFrame(raf);
+  const onEvent = useCallback((data: EventData) => {
+    if (data.type === EVENTS.TOUR_END || data.type === EVENTS.ERROR || data.type === EVENTS.TARGET_NOT_FOUND) {
+      markTutorialSeen();
+      setRun(false);
     }
+  }, []);
 
-    let raf = 0;
-    const measure = () => {
-      const el = document.querySelector(selector);
-      if (!el) {
-        setRect(null);
-        return;
-      }
-      const r = el.getBoundingClientRect();
-      // Skip hidden/zero-size targets so the spotlight never collapses to a dot.
-      if (r.width < 1 || r.height < 1) {
-        setRect(null);
-        return;
-      }
-      setRect({ x: r.x, y: r.y, width: r.width, height: r.height });
-    };
-
-    const schedule = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(measure);
-    };
-    schedule();
-    const t = window.setTimeout(schedule, 120); // layout settle
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, true);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(t);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule, true);
-    };
-  }, [open, index]);
-
-  if (!open) return null;
-
-  return (
-    <SpotlightCoach
-      rect={rect}
-      step={TUTORIAL_STEPS[index]}
-      index={index}
-      total={TUTORIAL_STEPS.length}
-      onNext={next}
-      onPrev={prev}
-      onFinish={finish}
-    />
-  );
+  return <Joyride steps={TUTORIAL_STEPS} run={run} continuous onEvent={onEvent} options={options} styles={styles} />;
 }

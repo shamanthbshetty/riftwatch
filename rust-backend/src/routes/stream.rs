@@ -535,6 +535,38 @@ async fn resolve_sources(
             }
         }
     }
+    // No sub exists for this episode. Some series are dub-only upstream (e.g.
+    // Anikoto's Shin Chan lists a `data-type="dub"` block but no sub block at
+    // all), so offer the dubbed streams instead — labelled, like the dub-mode
+    // fallback above, instead of reporting "No sources found" while a playable
+    // stream exists.
+    if sources.is_empty() && !wants_dub {
+        let dub_anikoto = with_provider_timeout(
+            get_anikoto_embeds(&state.http, &show_name, ep, "dub"),
+            "anikoto",
+            Vec::new(),
+        );
+        let dub_aniwatch = with_provider_timeout(
+            get_aniwatch_embed(&state.http, &show_name, ep, "dub"),
+            "aniwatch",
+            None,
+        );
+        let (dub_anikoto, dub_aniwatch) = tokio::join!(dub_anikoto, dub_aniwatch);
+        let dub_sources: Vec<Value> = dub_anikoto
+            .iter()
+            .chain(dub_aniwatch.iter())
+            .cloned()
+            .collect();
+        for k in &dub_sources {
+            let before = sources.len();
+            push_source(k, false, &mut seen_media, &mut sources);
+            if let Some(s) = sources.get_mut(before) {
+                let name = s["sourceName"].as_str().unwrap_or("Dub").to_string();
+                s["sourceName"] = json!(format!("{} · English (dub)", name));
+                s["note"] = json!("English dub — no sub is available for this episode");
+            }
+        }
+    }
     if sources.is_empty() {
         let msg = if wants_dub {
             "No dubbed sources available for this episode."

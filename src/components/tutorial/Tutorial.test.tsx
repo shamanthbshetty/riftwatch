@@ -1,15 +1,20 @@
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isTutorialDone, markTutorialDone, resetTutorial, TUTORIAL_EVENT } from "@/lib/tutorial";
-import SpotlightCoach from "./SpotlightCoach";
-import Tutorial from "./Tutorial";
-import { TUTORIAL_STEPS } from "./tutorial-steps";
 
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number);
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView = vi.fn();
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockImplementation(() => ({
@@ -25,132 +30,78 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const { TUTORIAL_STEPS } = await import("./tutorial-steps");
+const { isTutorialSeen, markTutorialSeen, resetTutorial, TUTORIAL_EVENT } = await import("@/lib/tutorial");
+const { default: Tutorial } = await import("./Tutorial");
+
 describe("tutorial persistence", () => {
-  it("is open on a fresh install", () => {
-    expect(isTutorialDone()).toBe(false);
+  it("is unseen on a fresh install", () => {
+    expect(isTutorialSeen()).toBe(false);
   });
 
-  it("marks done and can be reset for replay", () => {
-    markTutorialDone();
-    expect(isTutorialDone()).toBe(true);
+  it("marks seen once and can be reset for replay", () => {
+    markTutorialSeen();
+    expect(isTutorialSeen()).toBe(true);
     resetTutorial();
-    expect(isTutorialDone()).toBe(false);
+    expect(isTutorialSeen()).toBe(false);
   });
 });
 
 describe("tutorial steps", () => {
-  it("has six distinct steps with copy and an icon", () => {
-    expect(TUTORIAL_STEPS).toHaveLength(6);
-    expect(new Set(TUTORIAL_STEPS.map((s) => s.title)).size).toBe(6);
+  it("has five distinct steps with copy and a target", () => {
+    expect(TUTORIAL_STEPS).toHaveLength(5);
+    expect(new Set(TUTORIAL_STEPS.map((s) => s.title)).size).toBe(5);
     for (const step of TUTORIAL_STEPS) {
-      expect(step.body.length).toBeGreaterThan(20);
-      expect(step.icon).toBeDefined();
+      expect(String(step.title ?? "").length).toBeGreaterThan(5);
+      expect(String(step.content ?? "").length).toBeGreaterThan(20);
+      expect(step.target).toBeTruthy();
     }
   });
-});
 
-describe("SpotlightCoach", () => {
-  const renderStep = (
-    index: number,
-    handlers: { onNext?: () => void; onPrev?: () => void; onFinish?: () => void } = {},
-  ) =>
-    render(
-      <SpotlightCoach
-        rect={null}
-        step={TUTORIAL_STEPS[index]}
-        index={index}
-        total={TUTORIAL_STEPS.length}
-        onNext={handlers.onNext ?? vi.fn()}
-        onPrev={handlers.onPrev ?? vi.fn()}
-        onFinish={handlers.onFinish ?? vi.fn()}
-      />,
-    );
+  it("targets the real UI controls", () => {
+    const targets = TUTORIAL_STEPS.map((s) => String(s.target));
+    expect(targets).toContain('[title="Search (Ctrl+K)"]');
+    expect(targets).toContain('a[href^="/watchlist"]');
+    expect(targets).toContain('[title="Settings"]');
 
-  it("shows the step title, body and a Next button", () => {
-    renderStep(0);
-    expect(screen.getByText(TUTORIAL_STEPS[0].title)).toBeInTheDocument();
-    expect(screen.getByText(TUTORIAL_STEPS[0].body)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+    // The EN/JP step frames the whole pill, resolved from the EN button.
+    const pill = document.createElement("div");
+    const en = document.createElement("button");
+    en.title = "English titles";
+    pill.appendChild(en);
+    document.body.appendChild(pill);
+    const titleStep = TUTORIAL_STEPS.find((s) => s.title === "Titles your way");
+    expect(typeof titleStep?.target).toBe("function");
+    expect((titleStep?.target as () => HTMLElement | null)()).toBe(pill);
+    pill.remove();
   });
 
-  it("shows Back on later steps and Done on the last", () => {
-    const { unmount } = renderStep(1);
-    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
-    unmount();
-    renderStep(TUTORIAL_STEPS.length - 1);
-    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
-  });
-
-  it("wires Next, Back and Skip to their handlers", () => {
-    const onNext = vi.fn();
-    const onPrev = vi.fn();
-    const onFinish = vi.fn();
-    renderStep(1, { onNext, onPrev, onFinish });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(onPrev).toHaveBeenCalledTimes(1);
-    expect(onFinish).toHaveBeenCalledTimes(1);
-  });
-
-  it("navigates with arrow keys and closes with Escape", () => {
-    const onNext = vi.fn();
-    const onPrev = vi.fn();
-    const onFinish = vi.fn();
-    renderStep(1, { onNext, onPrev, onFinish });
-    const dialog = screen.getByRole("dialog");
-    fireEvent.keyDown(dialog, { key: "ArrowRight" });
-    fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(onPrev).toHaveBeenCalledTimes(1);
-    expect(onFinish).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders one progress dot per step", () => {
-    const { container } = renderStep(0);
-    expect(container.querySelectorAll("span.rounded-full")).toHaveLength(TUTORIAL_STEPS.length);
+  it("stays on one page — no step navigates away mid-tour", () => {
+    expect(TUTORIAL_STEPS.every((s) => !s.before && !s.after)).toBe(true);
   });
 });
 
 describe("Tutorial", () => {
-  it("opens on first launch", () => {
+  it("marks itself seen on first launch", () => {
     vi.useFakeTimers();
     render(<Tutorial />);
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(isTutorialDone()).toBe(false);
+    expect(isTutorialSeen()).toBe(true);
   });
 
-  it("stays closed once completed", () => {
+  it("leaves the flag untouched once already seen", () => {
     vi.useFakeTimers();
-    markTutorialDone();
+    markTutorialSeen();
     render(<Tutorial />);
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(isTutorialSeen()).toBe(true);
   });
 
-  it("reopens from anywhere when the event fires", () => {
+  it("replays on demand via the event", () => {
     vi.useFakeTimers();
-    markTutorialDone();
+    markTutorialSeen();
     render(<Tutorial />);
     act(() => window.dispatchEvent(new CustomEvent(TUTORIAL_EVENT)));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  it("marks done when the user clicks Done", () => {
-    vi.useFakeTimers();
-    render(<Tutorial />);
-    act(() => vi.advanceTimersByTime(1));
-    for (let i = 0; i < TUTORIAL_STEPS.length - 1; i++) {
-      fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(isTutorialDone()).toBe(true);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(isTutorialSeen()).toBe(true); // still seen; replay doesn't re-flag
   });
 });

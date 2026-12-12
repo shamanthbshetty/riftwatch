@@ -1,11 +1,9 @@
-## What's new in 0.3.19
-
-### New
-- **A quick animated tour**: first launch opens a six-step tour that spotlights the real controls — search (Ctrl+K), the EN/JP title toggle, your watchlist and Settings — with a curved arrow that sweeps in from each caption card. Reopen it any time from the ? button in the nav bar or **Settings → Replay tour**. Keyboard friendly (arrows/Esc) and respects reduced-motion.
-
-### Fixed
-- **The EN/JP title toggle now applies everywhere**: "You might like" recommendations and Continue Watching ignored the title-language setting, so Japanese (romaji) titles showed up even with English selected. Both rails now respect the toggle.
+## What's new in 1.1.20
 
 ### Changed
-- **Settings shows your current version**: a "Current version: 0.3.19" line under Software Update, read straight from the app bundle — no network check needed to confirm where you stand.
-- **What's New is just a brief**: it now shows a one-line summary with a link to the full release notes, instead of dumping the entire GitHub body into a scroll box.
+- **The tour is built on a battle-tested library**: the hand-drawn coach marks were replaced with [react-joyride](https://github.com/gilbarbara/react-joyride) (MIT, React 19 compatible). The spotlight, the tooltip and the arrowhead are now drawn by the library, so the arrow is properly proportioned and stops short of the highlight ring instead of stabbing into it. Keyboard navigation, screen-reader labels and a focus trap came with the swap.
+- **Settings no longer has a Help & Tutorial section**: it was redundant next to the **?** button in the nav bar, which stays the way to replay the tour at any time.
+
+### Fixed
+- **The tour still appears exactly once**: it opens the first time you launch the app and never again on later updates. Replay it whenever you like from **?** in the nav bar.
+- **Dub-only series no longer report "No sources found"**: some shows are indexed upstream with a dub server block but no sub block (Shin Chan, for example), so a sub request errored out even though episodes were playable. Sub now falls back to the dubbed streams, clearly labelled in the server list.
