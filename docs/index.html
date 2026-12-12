@@ -351,11 +351,11 @@
       // filename breaks as soon as a new release ships. Match the shape of
       // the name against whatever the latest release actually contains.
       function matches(platform, url) {
-        var name = decodeURIComponent(url.split('/').pop());
-        if (platform === 'windows') return /-setup\.exe$/i.test(name);
-        if (platform === 'mac-arm') return /_aarch64\.dmg$/i.test(name);
-        if (platform === 'mac-x64') return /_x64\.dmg$/i.test(name);
-        if (platform === 'linux') return /_amd64\.AppImage$/i.test(name);
+        var name = decodeURIComponent(url.split('/').pop()).toLowerCase();
+        if (platform === 'windows') return /-windows-x64-setup\.exe$/.test(name) || /-setup\.exe$/.test(name);
+        if (platform === 'mac-arm') return /-macos-arm64\.dmg$/.test(name) || /_aarch64\.dmg$/.test(name);
+        if (platform === 'mac-x64') return /-macos-x64\.dmg$/.test(name) || /_x64\.dmg$/.test(name);
+        if (platform === 'linux') return /-linux-x64\.appimage$/.test(name) || /_amd64\.appimage$/.test(name);
         return false;
       }
 
