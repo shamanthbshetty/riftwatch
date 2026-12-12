@@ -2,14 +2,19 @@
 // Removes the release assets RiftWatch does not publish.
 //
 // A release carries four downloads — the Windows installer, the macOS Intel
-// and Apple Silicon disk images and the Linux AppImage — plus the signature
-// files, the updater bundles and latest.json. The MSI, the deb/rpm packages
-// and the extra AppImage tarball are alternative packages that nobody
-// downloads, so they are dropped again.
+// and Apple Silicon disk images and the Linux AppImage — together with the
+// signature files, the macOS updater bundles and latest.json. The MSI and the
+// deb/rpm packages are alternative packages that nobody downloads, so they
+// are dropped again.
+//
+// The macOS `.app.tar.gz` is kept on purpose: it is the file the in-app
+// updater downloads on macOS (the `.dmg` is the human-facing install), and
+// latest.json points at it.
 //
 //   node scripts/prune-release-assets.mjs <tag>
 
 import { execFileSync } from "node:child_process";
+import { findRelease } from "./rename-release-assets.mjs";
 
 const REPO = process.env.GITHUB_REPOSITORY || "shamanthbshetty/riftwatch";
 
@@ -30,7 +35,7 @@ if (!tag) {
   process.exit(1);
 }
 
-const release = ghJson("GET", `repos/${REPO}/releases/tags/${tag}`);
+const release = findRelease(tag);
 if (!release) {
   console.error(`release ${tag} not found`);
   process.exit(1);

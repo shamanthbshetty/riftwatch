@@ -233,8 +233,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.newtag.outputs.new }}
-        run: |
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: node scripts/publish-release.mjs "$TAG"
 
       # Drop the packages RiftWatch does not publish (the MSI, the deb/rpm
       # packages and the extra AppImage tarball).

@@ -43,6 +43,48 @@ function ghJson(method, path, body) {
   return out.trim() ? JSON.parse(out) : null;
 }
 
+/**
+ * Find a release by tag.
+ *
+ * `GET /releases/tags/{tag}` only sees published releases — a draft 404s.
+ * The list endpoint does return drafts, so fall back to it and match on the
+ * tag name.
+ */
+export function findRelease(tag) {
+  try {
+    const release = ghJson("GET", `repos/${REPO}/releases/tags/${tag}`);
+    if (release) return release;
+  } catch {
+    // Not published (yet) — look it up in the full list below.
+  }
+  const all = ghJson("GET", `repos/${REPO}/releases?per_page=100`) ?? [];
+  const match = all.find((r) => r.tag_name === tag);
+  if (!match) throw new Error(`release ${tag} not found`);
+  return match;
+}
+
+/** Set the release notes without touching the tag or the title. */
+function setReleaseBody(releaseId, body) {
+  ghJson("PATCH", `repos/${REPO}/releases/${releaseId}`, { body });
+}
+
+/** Upload a file to a release by id — works for drafts too. */
+function uploadAsset(releaseId, filePath, name) {
+  const out = execFileSync(
+    "gh",
+    [
+      "api",
+      "-X",
+      "POST",
+      `repos/${REPO}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
+      "--input",
+      filePath,
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  return out.trim() ? JSON.parse(out) : null;
+}
+
 /** Linear version mapping: 0.2.x → 1.0.x, 0.3.x → 1.1.x */
 function linearVersion(oldTag) {
   const v = oldTag.replace(/^v/, "");
@@ -158,7 +200,7 @@ async function renameRelease(oldTag, newTag) {
   const newVer = linearVersion(newTag);
   const renumbering = oldTag !== newTag;
 
-  const release = ghJson("GET", `repos/${REPO}/releases/tags/${oldTag}`);
+  const release = findRelease(oldTag);
   if (!release) throw new Error(`release ${oldTag} not found`);
 
   // Renaming a tag makes GitHub regenerate the notes, clobbering any body set
@@ -205,7 +247,7 @@ async function renameRelease(oldTag, newTag) {
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, "latest.json");
     writeFileSync(tmp, rewritten, "utf8");
-    run(["release", "upload", newTag, tmp, "--repo", REPO, "--clobber"]);
+    uploadAsset(release.id, tmp, "latest.json");
     unlinkSync(tmp);
     console.log("  latest.json rewritten");
   }
@@ -223,7 +265,7 @@ async function renameRelease(oldTag, newTag) {
     run(["release", "edit", newTag, "--repo", REPO, "--notes-file", tmpBody]);
     unlinkSync(tmpBody);
     await new Promise((r) => setTimeout(r, 4000));
-    const check = ghJson("GET", `repos/${REPO}/releases/tags/${newTag}`);
+    const check = findRelease(newTag);
     if (!check.body?.startsWith(`## What's new in ${newVer}`)) {
       throw new Error(`body for ${newTag} did not stick: ${JSON.stringify(check.body?.slice(0, 60))}`);
     }
@@ -233,12 +275,10 @@ async function renameRelease(oldTag, newTag) {
 
 async function setBody(tag) {
   const ver = linearVersion(tag);
-  const tmpBody = join(tmpdir(), `riftwatch-body-${ver}.md`);
-  writeFileSync(tmpBody, changelogBody(tag), "utf8");
-  run(["release", "edit", tag, "--repo", REPO, "--notes-file", tmpBody]);
-  unlinkSync(tmpBody);
+  const release = findRelease(tag);
+  setReleaseBody(release.id, changelogBody(tag));
   await new Promise((r) => setTimeout(r, 3000));
-  const check = ghJson("GET", `repos/${REPO}/releases/tags/${tag}`);
+  const check = findRelease(tag);
   if (!check.body?.startsWith(`## What's new in ${ver}`)) {
     throw new Error(`body for ${tag} did not stick: ${JSON.stringify(check.body?.slice(0, 60))}`);
   }

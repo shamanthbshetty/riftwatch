@@ -13,28 +13,34 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [1.1.20] - 2026-12-12
 
 ### Changed
+
 - **The tour is built on a battle-tested library**: the hand-drawn coach marks were replaced with [react-joyride](https://github.com/gilbarbara/react-joyride) (MIT, React 19 compatible). The spotlight, the tooltip and the arrowhead are now drawn by the library, so the arrow is properly proportioned and stops short of the highlight ring instead of stabbing into it. Keyboard navigation, screen-reader labels and a focus trap came with the swap.
 - **Settings no longer has a Help & Tutorial section**: it was redundant next to the **?** button in the nav bar, which stays the way to replay the tour at any time.
 
 ### Fixed
+
 - **The tour still appears exactly once**: it opens the first time you launch the app and never again on later updates. Replay it whenever you like from **?** in the nav bar.
 - **Dub-only series no longer report "No sources found"**: some shows are indexed upstream with a dub server block but no sub block (Shin Chan, for example), so a sub request errored out even though episodes were playable. Sub now falls back to the dubbed streams, clearly labelled in the server list.
 
 ## [1.1.19] - 2026-12-11
 
 ### New
+
 - **A quick animated tour**: first launch opens a six-step tour that spotlights the real controls — search (Ctrl+K), the EN/JP title toggle, your watchlist and Settings — with a curved arrow that sweeps in from each caption card. Reopen it any time from the ? button in the nav bar or **Settings → Replay tour**. Keyboard friendly (arrows/Esc) and respects reduced-motion.
 
 ### Fixed
+
 - **The EN/JP title toggle now applies everywhere**: "You might like" recommendations and Continue Watching ignored the title-language setting, so Japanese (romaji) titles showed up even with English selected. Both rails now respect the toggle.
 
 ### Changed
+
 - **Settings shows your current version**: a "Current version: 1.1.18" line under Software Update, read straight from the app bundle — no network check needed to confirm where you stand.
 - **What's New is just a brief**: it now shows a one-line summary with a link to the full release notes, instead of dumping the entire GitHub body into a scroll box.
 
 ## [1.1.18] - 2026-12-09
 
 ### Fixed
+
 - **Seeking no longer leaves the video lagging behind**: jumping forward — including an automatic intro/outro skip — could stall the decoder, especially on the 1080p stream, until you paused and resumed by hand. The app now restarts the loader and re-asserts playback when a seek lands in unbuffered data, and keeps the stall watchdog armed instead of clearing it the moment the seek finishes.
 - **The up-next countdown respects pause**: it used to keep counting down on wall-clock time even while the video was paused. It now freezes while paused, seeking or buffering and resumes from the same second. Dismissing the card stops it, and a one-shot guard prevents "Play now" and the countdown from skipping two episodes.
 - **The up-next card appears at the right time**: the old "last 8%" rule showed it two minutes early on an episode and about fourteen minutes early on a film. The window is now capped at the last 45 seconds.
@@ -42,11 +48,13 @@ updater feed (`latest.json`) and this file never drift apart.
 - **More English subtitle tracks are recognised**: providers often send garbled language labels, so valid English files were dropped from the picker. Language is now also detected from the subtitle text itself, duplicates are removed, and each track from another server is labelled with its source.
 
 ### Changed
+
 - The up-next countdown never displays a negative number of seconds.
 
 ## [1.1.17] - 2026-12-08
 
 ### Fixed
+
 - **The app no longer opens invisibly**: if RiftWatch was closed while it was minimized, the saved window position pointed off-screen with a zero size, so the next launch showed nothing at all — the app was running in the background with no window. The window state is now only saved when the window really has a size, and a position that is not on any screen falls back to a centered window.
 - **Dubbed episodes now have subtitles**: the watch page used to turn captions off whenever you chose dub, even when the provider sent a real English track. Captions now auto-select the best English track in every mode, just like sub episodes and movies — you can still turn them off in the Subtitles tab.
 - **The fake "Subtitles" track is gone**: some providers ship a thumbnail sprite sheet next to the real subtitle file. It had timing lines, so it appeared as a second caption track but showed nothing when selected. Those sprite files are now filtered out, leaving only real subtitles.
@@ -55,6 +63,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - The bundled JSON library was updated to a patched version after a new security advisory.
 
 ### Changed
+
 - **The update prompt no longer interrupts playback**: while you are watching something, the update notice shrinks to a small icon in the bottom-left corner instead of opening a card over the video. Click it when you want the release notes and the install button.
 - **Server buttons now use RiftWatch names**: Rift HD, Rift Stream, Rift Direct and so on instead of the upstream provider names. The provider underneath is unchanged, so a server you already picked is still remembered.
 - **The download page has a new look**: bold display type, a cinematic hero with a single playhead animation, and quieter links with hover effects.
@@ -63,17 +72,20 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [1.1.16] - 2026-12-07
 
 ### Added
+
 - **Movies and TV shows no longer depend on TMDB alone**: when TMDB is missing a key, blocked, rate limited or simply has no match, the app answers from independent providers instead — Cinemeta for movies and series, TVMaze for shows and their episode lists, and Wikidata to bridge a title to the number the stream providers need. Search, details, seasons, episodes, trailers, artwork and recommendations all keep working.
 - **A title keeps its identity wherever it came from**: a movie found through a fallback provider is marked with its own ID (`imdb:tt0111161`, `tvmaze:169`), so the watchlist, the history and the resume position never mix two spellings of the same title up. A plain number still always means TMDB.
 - **Every provider endpoint can be pointed at a mirror** through `CINEMETA_BASE_URL`, `TVMAZE_BASE_URL` and `WIKIDATA_BASE_URL`, and `/health` reports which sources are currently active.
 
 ### Changed
+
 - **The video player settings menu has a new compact design**: quality, speed and subtitles now live in a smaller popover that takes up less of the video.
 - **Playback speed now uses a slider**: drag the bar or click anywhere on it to choose a speed from 0.25× to 2×.
 - **Subtitle timing is easier to adjust**: the timing correction control is now a compact slider as well.
 - **The update check and the anime skip times now go through the local backend**: the webview can no longer be blocked from reaching GitHub or AnimeSkip directly.
 
 ### Fixed
+
 - Pressing Escape now closes the player settings even when the speed or subtitle timing slider is focused.
 - **The player no longer hops to another server while an episode is playing fine**: a recovered network hiccup used to eat the recovery budget for the whole episode, so three unrelated blips were enough to abandon a healthy server. The budget now covers consecutive failures only, and a stalled stream is recovered by restarting the loader instead of tearing the HLS session down.
 - The server you picked is kept when a stream is re-resolved, and a provider that drops out of the list no longer makes the player jump to the first entry.
@@ -82,6 +94,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [1.1.15] - 2026-12-05
 
 ### Fixed
+
 - **Checking for updates is fast again**: the updater no longer waits ~20 seconds when one of GitHub's CDN addresses is unreachable, so the prompt and the "Check now" button respond promptly.
 - **Anime episodes start much faster when a server is failing**: the player no longer spends ~30 seconds retrying a dead stream before switching servers. Recovery retries still apply once playback has actually started.
 - **Anikoto works again**: the app now offers every server Anikoto lists (not just the first one), so a server whose CDN happens to be blocked no longer takes the whole provider down with it. The app also sends the Referer the Megaplay player requires, which is what made those servers answer with an error page.
@@ -93,6 +106,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **Dubs and subs no longer overwrite each other in your history**: watching the dubbed version of a show used to replace the subtitled entry instead of adding a second one.
 
 ### Changed
+
 - The "What's new" panel in Settings now shows the changelog as formatted headings, bullet points and bold text instead of raw markdown syntax.
 - Re-opening an episode you already watched is now instant: resolved sources are cached for a few minutes instead of being looked up again from every provider.
 - The server list shows the real server names (for example "Anikoto VidPlay" or "Anikoto HD-2") so it is clear which one you are watching.
@@ -104,6 +118,7 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [1.1.14] - 2026-12-05
 
 ### Fixed
+
 - **Movies and TV shows now play in the RiftWatch player**, the same one used for anime — with the custom seek bar, saved position, subtitle menu, keyboard shortcuts and picture-in-picture — instead of a third-party embed.
 - **English subtitles are now selected automatically for movies and TV too**: the provider's language names are detected and tagged properly, so English is picked first instead of whatever track happened to be listed first.
 - **Movie and TV subtitles now work at all in the custom player**: the language tag was being dropped between the backend and the player.
@@ -111,12 +126,14 @@ updater feed (`latest.json`) and this file never drift apart.
 - **The back arrow on a TV show's watch page returns to that show**, instead of opening the unrelated movie that happens to share its TMDB ID.
 
 ### Changed
+
 - **The best available quality is chosen automatically**, up to 1080p when the title offers it.
 - **Iframe embeds are kept as a fallback** for titles where no direct stream is available.
 
 ## [1.1.13] - 2026-12-05
 
 ### Fixed
+
 - **English subtitles are now picked automatically**: the player chooses the first genuinely English track instead of whatever the provider happened to list first, which was often Arabic or a Forced variant.
 - **Subtitle languages are now tagged correctly**: tracks were being labelled with invalid language codes (`eng`, `ara`, `ger`), and some providers marked every track as English. English, Arabic, German, Spanish and the rest are now identified properly, and a track with an unknown language no longer pretends to be English.
 - **Empty subtitle files are no longer offered**: a track whose file contains no actual subtitles is dropped when the episode loads, so pressing CC can no longer select a track that shows nothing.
@@ -130,6 +147,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **Updating no longer breaks the taskbar pin**: the app now uses the same Windows app identity as its shortcut, so the pinned icon stays pinned instead of a second one appearing that you had to unpin and re-pin.
 
 ### Changed
+
 - **Release notes now appear inside the update prompt** and are shown as plain text instead of raw markdown.
 - **The update prompt shows the changelog for the release it is offering**, falling back to the published release notes when the update feed does not carry them.
 - **The update prompt shows download progress** with a percentage while the installer is downloading, instead of an indefinite spinner.
@@ -137,22 +155,27 @@ updater feed (`latest.json`) and this file never drift apart.
 ## [1.1.12] - 2026-12-04
 
 ### Fixed
+
 - **The update prompt now looks like RiftWatch**: the native operating-system dialog has been replaced with a themed in-app popup that matches the rest of the app, shows the new version and its release notes, and offers **Install now** and **Later**.
 
 ### Changed
+
 - **Settings now has a Software Update section**: use **Check now** to look for a newer release at any time, and **Install update** to apply it. This is the permanent way to update if you previously chose **Later** on the startup prompt.
 
 ## [1.1.11] - 2026-12-04
 
 ### Fixed
+
 - **Home page no longer jumps while loading**: the Featured hero reserves its full 520px height and the "You might like" rail reserves its height from the first frame, so sections below stay put instead of snapping down when data arrives.
 
 ### Improved
+
 - **Episode metadata loads much faster**: the full response is now cached to disk. The first visit takes ~0.5s; revisits and app restarts are ~0.05s.
 
 ## [1.1.10] - 2026-12-04
 
 ### Fixed
+
 - **Fool Night and similar titles now play real dub**: some providers put Japanese and English audio in one HLS file instead of separate files. These were previously rejected as fake dubs and fell back to "Japanese audio". The player now selects the English audio track automatically.
 - **Anikoto sources load reliably**: provider timeout raised from 10s to 20s so slow mirrors no longer return zero sources.
 - **Home page, anime details and Advanced Search no longer get stuck loading**: restored the original working fetch transport (the Advanced Search hang was caused by `useSearchParams` suspension, not the fetch), injected the backend port into the page, and enabled CORS Private Network Access so the webview can reach the sidecar.
@@ -160,6 +183,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **Airing schedule auto-retries** on AniList rate limits (429) instead of showing an error panel.
 
 ### Changed
+
 - **TV Short titles removed** from browse, schedule, trending, spotlight and all rails.
 - Episode range filter is now **inclusive**.
 - The window opens **directly at the saved size** (no small-to-large flash).
@@ -173,6 +197,7 @@ Installer signature files (`.sig`) and `latest.json` are included for the auto-u
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.9:
+
 - **Home page & details no longer stuck loading** — restored original fetch transport (useSearchParams suspension was the actual Advanced Search bug, not the fetch)
 - **Sidecar port injected into HTML** — frontend never waits on IPC to discover the backend port
 - **CORS Private Network Access enabled** — WebView2 now allows direct http://127.0.0.1 requests
@@ -193,6 +218,7 @@ Installers: Windows (NSIS + MSI), macOS (Intel + Apple Silicon DMG), Linux (AppI
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.8:
+
 - Advanced Search no longer gets stuck on skeleton cards (removed useSearchParams suspension; sidecar port injected into HTML so no IPC round-trip)
 - Sidecar calls use XHR instead of Tauri's overridden fetch, which was hanging on every /api request
 - Filter buttons use the app's red accent instead of hardcoded blue
@@ -205,6 +231,7 @@ New in 1.1.8:
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.7:
+
 - Advanced Search no longer gets stuck on skeleton cards: removed the useSearchParams suspension that could hang the static Tauri export indefinitely
 - Port discovery is now time-bounded (3s max) so a slow sidecar can never freeze every /api call
 - All filter controls verified end-to-end: genre multi-select, season, year, type, status, language, rating, source, episode range (inclusive), sort, exclude-my-list, search, Filter, Clear, Load more, column views
@@ -214,6 +241,7 @@ New in 1.1.7:
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.6:
+
 - Browse & Filter no longer gets stuck loading: requests time out and show a Retry button, and filter changes avoid a router navigation that could hang the static build
 - Every filter now applies correctly: genre multi-select, season, year, type, status, language, rating, source, episode range (inclusive), sort, exclude-my-list and search
 - Load more and the 2/3/4 column controls verified working
@@ -223,6 +251,7 @@ New in 1.1.6:
 Download the installer for your platform below. Windows: NSIS setup.exe or MSI. macOS: x64.dmg (Intel) or aarch64.dmg (Apple Silicon). Linux: AppImage or deb (rpm also available).
 
 New in 1.1.5:
+
 - EN / romaji title switch in the top bar (hidden on movies); JP now means romaji, not Japanese script
 - Advanced search with custom filter controls, opened by the Filter button in search
 - Latest Episodes rail with rank left / rating right; Upcoming and Top Anime sections removed
@@ -232,13 +261,23 @@ New in 1.1.5:
 
 ## [1.1.4] - 2026-11-29
 
-Installers for Windows, macOS and Linux are attached below. Pick the one for your system.
+### New
+
+- **macOS and Linux installers are here**: every release now ships a Windows installer, a macOS disk image for Intel and Apple Silicon and a Linux AppImage, all built by the same release pipeline.
+- **The landing page was rewritten**: it now says plainly what RiftWatch is and does instead of using stock hero-copy, and it uses the real RiftWatch logo instead of a placeholder.
+- **Links no longer look like links**: the default underlines are gone, so the page reads like a page and not like a list of blue text.
+
+### Changed
+
+- **The Linux build no longer needs OpenSSL**: the Tauri crate switched to rustls, so the AppImage builds on a clean Linux runner without extra system packages.
+- **macOS notarization is wired up**: the release workflow signs and notarizes the macOS builds as soon as the Apple Developer credentials are available.
 
 ## [1.1.3] - 2026-11-29
 
 Download **RiftWatch-1.1.3-windows-x64-setup.exe** below and run it. The .sig files and latest.json are used by the built-in updater.
 
 New in 1.1.3:
+
 - Latest Episodes and Upcoming Anime rails; Day/Week/Month top anime
 - Richer anime details: studios, season, aired date, duration, review count, EN/JP title toggle
 - Weekly airing schedule fixed to use JST day buckets and no longer collapses to a sparse fallback
@@ -249,12 +288,14 @@ New in 1.1.3:
 ## [1.1.2] - 2026-11-27
 
 ### Fixed
+
 - **Dubbed episodes really play in dub**: a server that only served the Japanese audio was picked over the real dub, so choosing dub fell back to Japanese. Real dub sources are now preferred, and subtitles start off in dub mode.
 - **The server you picked sticks**: the chosen provider is remembered when you move on to the next episode or to another show, instead of snapping back to the first entry.
 
 ## [1.1.1] - 2026-11-27
 
 ### New
+
 - **Keyboard and media-key control**: N and P jump between episodes, and the Windows media keys work even while the app is in the background.
 - **Offline downloads**: an episode can be saved straight from the player as an MP4, and a pure-Rust HLS downloader grabs the playlist and its segments without needing ffmpeg.
 - **Search filters and bulk marking**: filter the search results and mark a whole season as watched in one go.
@@ -262,16 +303,19 @@ New in 1.1.3:
 - **The window remembers where it was**: it reopens at the same size and position, with a reset button in Settings.
 
 ### Changed
+
 - **Settings was simplified**: the Playback and Window sections are gone and "What's New" moved to the bottom, with the full release notes opening in your browser.
 - **The download button moved into the player**, so saving an episode is one click away while you watch it.
 
 ### Fixed
+
 - **The window opens centred** on launch and no longer shows the WebView2 right-click menu over the app.
 - **Movie history entries keep their poster** and can be removed again.
 
 ## [1.1.0] - 2026-11-27
 
 ### New
+
 - **RiftWatch is a desktop app now**: the web-only project became a native application built with Tauri — a real window with the Rust backend bundled next to it. The Windows installer is attached below.
 - **The app updates itself**: a signed updater checks for new releases at startup and offers the install from a native prompt.
 - **A release pipeline that builds every platform**: continuous integration now builds the desktop app, the web export and the Rust backend on every push, and produces signed installers.
@@ -279,6 +323,7 @@ New in 1.1.3:
 - **Episode titles are cached locally**: reopening a show no longer re-fetches the episode list every time.
 
 ### Fixed
+
 - **Subtitles work in the desktop build**: caption tracks were dropped on the way into the app and are now passed on to the player.
 - **The watch history collapses across aliases**: the same show reached through a different id (TMDB, AniList or a title alias) is one entry now, not three.
 - **The trailer modal no longer leaves black pillars**: the player fills short windows and the right-hand edge no longer clips.
