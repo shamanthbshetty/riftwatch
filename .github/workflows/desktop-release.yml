@@ -237,3 +237,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.newtag.outputs.new }}
         run: node scripts/prune-release-assets.mjs "$TAG"
+
+      # tauri-action can point the feed at the MSI it also built. Rebuild it
+      # from the attached .sig files so every URL resolves to an asset that
+      # actually stays on the release.
+      - name: Rebuild the updater feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.newtag.outputs.new }}
+        run: node scripts/rebuild-latest-json.mjs "$TAG"

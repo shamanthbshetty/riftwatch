@@ -183,6 +183,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/scripts/prune-release-assets.mjs "${{ inputs.release }}"
 
+      # tauri-action can point the feed at the MSI it also built. Rebuild it
+      # from the attached .sig files so every URL resolves to an asset that
+      # actually stays on the release.
+      - name: Rebuild the updater feed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tooling/scripts/rebuild-latest-json.mjs "${{ inputs.release }}"
+
   backend:
     name: Build standalone backend
     if: inputs.mode == 'backend'
