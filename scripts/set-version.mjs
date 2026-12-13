@@ -59,11 +59,14 @@ function setCargoLock(text, packageName, newVersion) {
   return text.replace(pattern, `$1${newVersion}$2`);
 }
 
-/** Rewrite the version of a JSON manifest, keeping its formatting. */
+/** Rewrite the version of a JSON manifest, keeping its formatting and BOM. */
 function setJson(text, mutate) {
-  const data = JSON.parse(text);
+  // package-lock.json in this repository carries a UTF-8 BOM, which
+  // JSON.parse rejects. Keep it verbatim so the diff stays minimal.
+  const bom = text.charCodeAt(0) === 0xfeff ? "\uFEFF" : "";
+  const data = JSON.parse(bom ? text.slice(1) : text);
   if (mutate(data) === false) return null;
-  return JSON.stringify(data, null, 2) + "\n";
+  return bom + JSON.stringify(data, null, 2) + "\n";
 }
 
 const changed = [];
