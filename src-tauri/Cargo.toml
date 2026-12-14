@@ -1,6 +1,6 @@
 [package]
 name = "riftwatch"
-version = "1.1.20"
+version = "1.1.21"
 description = "RiftWatch desktop app"
 authors = ["you"]
 license = ""

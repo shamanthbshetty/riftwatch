@@ -1,9 +1,7 @@
-## What's new in 1.1.20
-
-### Changed
-- **The tour is built on a battle-tested library**: the hand-drawn coach marks were replaced with [react-joyride](https://github.com/gilbarbara/react-joyride) (MIT, React 19 compatible). The spotlight, the tooltip and the arrowhead are now drawn by the library, so the arrow is properly proportioned and stops short of the highlight ring instead of stabbing into it. Keyboard navigation, screen-reader labels and a focus trap came with the swap.
-- **Settings no longer has a Help & Tutorial section**: it was redundant next to the **?** button in the nav bar, which stays the way to replay the tour at any time.
+## What's new in 1.1.21
 
 ### Fixed
-- **The tour still appears exactly once**: it opens the first time you launch the app and never again on later updates. Replay it whenever you like from **?** in the nav bar.
-- **Dub-only series no longer report "No sources found"**: some shows are indexed upstream with a dub server block but no sub block (Shin Chan, for example), so a sub request errored out even though episodes were playable. Sub now falls back to the dubbed streams, clearly labelled in the server list.
+
+- **The buffering spinner now appears when playback really is stuck**: an HLS fragment can time out while the browser still reports enough data to avoid a `waiting` event. The player now watches the playhead clock as well, so a frozen frame always shows the wheel and clears it again once playback resumes.
+- **Scrub thumbnails follow the pointer**: hovering quickly across the time bar used to keep postponing the seek and leave the first hovered frame on screen. Hover positions are now throttled with the latest position winning, the first hover survives metadata still loading, and a stale thumbnail is cleared while the new one decodes.
+- **Auto-advance loads the next episode immediately**: the next episode's source list and route are warmed while the up-next card is counting down, instead of being resolved from scratch after the countdown expires.
