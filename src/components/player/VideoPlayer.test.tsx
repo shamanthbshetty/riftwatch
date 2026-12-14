@@ -227,4 +227,21 @@ describe("up-next countdown", () => {
     expect(onNext).not.toHaveBeenCalled();
     expect(screen.queryByText(/^in \d+s$/)).not.toBeInTheDocument();
   });
+
+  it("warms the next episode once when the up-next card appears", () => {
+    const onNearEnd = vi.fn();
+    const { container } = render(
+      <VideoPlayer src={MP4} onNext={() => {}} onNearEnd={onNearEnd} nextTitle="Episode 2" />,
+    );
+    const video = container.querySelectorAll("video")[1];
+    Object.defineProperty(video, "duration", { value: 100, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 96, configurable: true });
+    fireEvent.durationChange(video);
+    fireEvent.timeUpdate(video);
+    // Repeated time updates inside the window must not refire the prefetch.
+    fireEvent.timeUpdate(video);
+    fireEvent.timeUpdate(video);
+
+    expect(onNearEnd).toHaveBeenCalledTimes(1);
+  });
 });

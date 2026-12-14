@@ -31,6 +31,7 @@ export default function VideoPlayer({
   storageKey,
   nextLabel,
   onNext,
+  onNearEnd,
   onPrevious,
   onDownload,
   nextTitle,
@@ -66,12 +67,17 @@ export default function VideoPlayer({
   useEffect(() => {
     onNextRef.current = onNext;
   }, [onNext]);
+  const onNearEndRef = useRef(onNearEnd);
+  useEffect(() => {
+    onNearEndRef.current = onNearEnd;
+  }, [onNearEnd]);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   // The countdown lives in a ref so a pause can freeze it and a resume can
   // continue from the same second. The state is only the rendered value.
   const countdownRef = useRef(10);
   const advancedRef = useRef(false);
+  const nearEndPrefiredRef = useRef(false);
 
   /* ------- media plumbing refs (same rationale as before: the ONLY
      re-setup triggers are src + subtitle list identity) ------- */
@@ -458,6 +464,19 @@ export default function VideoPlayer({
     }, 1000);
     return () => clearInterval(id);
   }, [showUpNext, autoNext]);
+
+  // Warm the next episode while the card is still counting down. The source
+  // resolver takes several seconds on a cold cache; starting it here means an
+  // auto-advance lands on a ready stream instead of an empty spinner.
+  useEffect(() => {
+    if (!showUpNext) {
+      nearEndPrefiredRef.current = false;
+      return;
+    }
+    if (nearEndPrefiredRef.current) return;
+    nearEndPrefiredRef.current = true;
+    onNearEndRef.current?.();
+  }, [showUpNext]);
 
   /* ------------------------------ render ------------------------------ */
   return (

@@ -481,6 +481,20 @@ function WatchContent() {
   const hasNextEp = lastAvailEp === null || currentEp < lastAvailEp;
   const nextEpLabel = `EP ${currentEp + 1}`;
 
+  // VideoPlayer calls this when the up-next card appears — roughly 45s before
+  // the episode ends. Warm both the Next.js route and the backend's cached
+  // source list so an auto-advance lands on a resolved stream, not a cold
+  // multi-second provider scrape.
+  const prefetchNextEpisode = useCallback(() => {
+    if (!hasNextEp) return;
+    const nextEp = Number(ep) + 1;
+    const titleParam = titleRef.current ? `&title=${encodeURIComponent(titleRef.current)}` : "";
+    router.prefetch(`/watch/${id}?ep=${nextEp}&mode=${mode}${titleParam}`);
+    void fetch(`/api/stream?id=${encodeURIComponent(id)}&ep=${nextEp}&mode=${mode}${titleParam}&retry=0`).catch(
+      () => {},
+    );
+  }, [hasNextEp, ep, id, mode, router]);
+
   return (
     <div className="max-w-7xl mx-auto page-top pb-4 space-y-4">
       {/* Back button */}
@@ -574,6 +588,7 @@ function WatchContent() {
               subtitles={playerSubtitles}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}
               onNext={hasNextEp ? goNext : undefined}
+              onNearEnd={prefetchNextEpisode}
               onPrevious={Number(ep) > 1 ? goPrev : undefined}
               onDownload={() => void downloadEpisode()}
               autoAdvance={autoPlay}

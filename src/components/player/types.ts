@@ -25,6 +25,11 @@ export interface VideoPlayerProps {
   nextTitle?: string;
   /** Advance to the next episode (up-next card + auto-advance countdown). */
   onNext?: () => void;
+  /**
+   * Fired once when the up-next card appears, so the caller can warm the next
+   * episode's source list before the auto-advance countdown expires.
+   */
+  onNearEnd?: () => void;
   /** Go back to the previous episode (N/P keyboard shortcuts). */
   onPrevious?: () => void;
   /** Save the current source offline (shown as a download icon in controls). */
