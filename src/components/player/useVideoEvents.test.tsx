@@ -189,3 +189,47 @@ describe("seek recovery", () => {
     expect(stallTimerRef.current).not.toBeNull();
   });
 });
+
+describe("clock watcher", () => {
+  it("shows the wheel when the clock freezes without a waiting event", () => {
+    // A starved HLS fragment can leave readyState at HAVE_CURRENT_DATA while
+    // the browser never fires `waiting` — the only evidence is a dead clock.
+    const { setBuffering, stallTimerRef } = setup({ readyState: 2 });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(setBuffering).toHaveBeenCalledWith(true);
+    expect(stallTimerRef.current).not.toBeNull();
+  });
+
+  it("clears the wheel and the ladder once the clock moves again", () => {
+    const { video, setBuffering, stallTimerRef } = setup({ readyState: 2 });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(setBuffering).toHaveBeenCalledWith(true);
+
+    Object.defineProperty(video, "currentTime", { value: 5, configurable: true });
+    Object.defineProperty(video, "readyState", { value: 4, configurable: true });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(setBuffering).toHaveBeenLastCalledWith(false);
+    expect(stallTimerRef.current).toBeNull();
+  });
+
+  it("leaves a healthy player with a full buffer alone", () => {
+    const { setBuffering, stallTimerRef } = setup({ readyState: 4 });
+
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+
+    expect(setBuffering).not.toHaveBeenCalledWith(true);
+    expect(stallTimerRef.current).toBeNull();
+  });
+});

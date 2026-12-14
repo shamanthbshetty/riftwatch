@@ -96,6 +96,13 @@ export function useVideoEvents({
     // A seek is not a stall. The watchdog must be suspended while the player
     // jumps, then re-armed only if the new position has no data to play.
     let seekPending = false;
+    // Media events are not a reliable stall signal: an HLS fragment can
+    // starve while readyState stays at HAVE_CURRENT_DATA and no `waiting`
+    // ever fires. The watcher below compares the clock instead, so a frozen
+    // playhead always gets a spinner.
+    let lastTickPos = v.currentTime;
+    let lastAdvanceAt = Date.now();
+    let watchdogStalled = false;
 
     const pushTime = () => {
       if (!scrubRef.current) setCurrentTime(v.currentTime);
@@ -103,7 +110,9 @@ export function useVideoEvents({
       // waiting/stalled event may have said a moment ago. Clear a spinner
       // left behind by a network hiccup that recovered without a new
       // `playing` event — otherwise the wheel sits on top of live video.
-      if (!v.paused && !v.seeking && v.readyState >= 2) setBuffering(false);
+      // HAVE_CURRENT_DATA (2) is not proof: the decoder can hold exactly one
+      // frame and still be out of data, which is precisely a stall.
+      if (!v.paused && !v.seeking && v.readyState >= 3) setBuffering(false);
       // Throttled resume-position save (every 5s) so a refresh/crash mid-episode
       // still lets "Continue Watching" reopen at the right spot.
       const key = storageKeyRef.current;
@@ -161,78 +170,83 @@ export function useVideoEvents({
       }
       restoredRef.current = true;
     };
-    const onWaiting = () => {
-      const v0 = videoRef.current;
-      if (!v0) return;
+    const tryRecover = () => {
+      const el = videoRef.current;
+      if (!el) return;
+      if (Math.abs(el.currentTime - stallStartRef.current.pos) >= 0.25) {
+        // Recovered on its own.
+        setBuffering(false);
+        clearStallTimer();
+        return;
+      }
+      stallStartRef.current.attempts++;
+      if (stallStartRef.current.attempts === 1) {
+        // One clean reconnect: restart the loader and restore the position.
+        // The proxy resumes dead upstream connections itself, so this is a
+        // last resort for a connection that is dead end-to-end.
+        const saved = el.currentTime;
+        reloadingRef.current = true;
+        const resume = () => {
+          el.removeEventListener("playing", resume);
+          el.removeEventListener("canplay", resume);
+          reloadingRef.current = false;
+          try {
+            el.currentTime = saved;
+          } catch {
+            /* ignore */
+          }
+          void el.play().catch(() => {});
+        };
+        el.addEventListener("playing", resume);
+        el.addEventListener("canplay", resume);
+        if (recoverRef?.current) {
+          // hls.js owns the element: restarting its loader is the only
+          // recovery that keeps the buffer (and the MediaSource) alive.
+          recoverRef.current();
+        } else {
+          el.src = srcRef.current || el.src;
+          el.load();
+        }
+        setTimeout(() => {
+          reloadingRef.current = false;
+          el.removeEventListener("playing", resume);
+          el.removeEventListener("canplay", resume);
+        }, 10000);
+        stallTimerRef.current = setTimeout(tryRecover, 8000);
+      } else {
+        // Still stuck — escalate to source failover so the watch page can
+        // hop to another server or re-fetch the stream.
+        clearStallTimer();
+        setShowError(true);
+        setBuffering(false);
+        onErrorRef.current?.();
+      }
+    };
+
+    /** Show the spinner and arm the recovery ladder for a genuine stall. */
+    const beginStall = () => {
+      const el = videoRef.current;
       // A paused player does not need a reconnect or a spinner. The ladder
       // would fire while the user watches a still frame and hand the episode
       // to another server for no reason at all.
-      if (v0.paused) return;
-      // A `waiting` during a seek is expected — the seek handler decides
-      // once it lands whether the watchdog is needed at the new position.
-      if (seekPending) return;
+      if (!el || el.paused || seekPending) return;
       setBuffering(true);
-      clearStallTimer();
-      stallStartRef.current = { pos: v0.currentTime, attempts: 0 };
-      const tryRecover = () => {
-        const el = videoRef.current;
-        if (!el) return;
-        if (Math.abs(el.currentTime - stallStartRef.current.pos) >= 0.25) {
-          // Recovered on its own.
-          setBuffering(false);
-          clearStallTimer();
-          return;
-        }
-        stallStartRef.current.attempts++;
-        if (stallStartRef.current.attempts === 1) {
-          // One clean reconnect: restart the loader and restore the position.
-          // The proxy resumes dead upstream connections itself, so this is a
-          // last resort for a connection that is dead end-to-end.
-          const saved = el.currentTime;
-          reloadingRef.current = true;
-          const resume = () => {
-            el.removeEventListener("playing", resume);
-            el.removeEventListener("canplay", resume);
-            reloadingRef.current = false;
-            try {
-              el.currentTime = saved;
-            } catch {
-              /* ignore */
-            }
-            void el.play().catch(() => {});
-          };
-          el.addEventListener("playing", resume);
-          el.addEventListener("canplay", resume);
-          if (recoverRef?.current) {
-            // hls.js owns the element: restarting its loader is the only
-            // recovery that keeps the buffer (and the MediaSource) alive.
-            recoverRef.current();
-          } else {
-            el.src = srcRef.current || el.src;
-            el.load();
-          }
-          setTimeout(() => {
-            reloadingRef.current = false;
-            el.removeEventListener("playing", resume);
-            el.removeEventListener("canplay", resume);
-          }, 10000);
-          stallTimerRef.current = setTimeout(tryRecover, 8000);
-        } else {
-          // Still stuck — escalate to source failover so the watch page can
-          // hop to another server or re-fetch the stream.
-          clearStallTimer();
-          setShowError(true);
-          setBuffering(false);
-          onErrorRef.current?.();
-        }
-      };
+      // A ladder from a `waiting` event (or the clock watcher) is already
+      // running — resetting it here would postpone recovery indefinitely.
+      if (stallTimerRef.current) return;
+      stallStartRef.current = { pos: el.currentTime, attempts: 0 };
       stallTimerRef.current = setTimeout(tryRecover, 10000);
     };
+
+    const onWaiting = () => beginStall();
     // `stalled` is a network event: the browser can fire it while the buffer
     // is full and playback is smooth. Showing the wheel for it was wrong.
     const onReady = () => {
       setBuffering(false);
       clearStallTimer();
+      watchdogStalled = false;
+      lastAdvanceAt = Date.now();
+      lastTickPos = videoRef.current?.currentTime ?? 0;
     };
     // `seeked` means the seek finished, NOT that the new position is buffered.
     // Treating it as ready used to cancel the watchdog at exactly the moment
@@ -286,8 +300,36 @@ export function useVideoEvents({
       pushBuffered();
     });
 
+    // `waiting` does not cover every stall. A fragment can time out while the
+    // element still reports HAVE_CURRENT_DATA — the clock is frozen but no
+    // media event arrives. Watching the playhead closes that gap.
+    const watchdog = setInterval(() => {
+      const el = videoRef.current;
+      if (!el || el.paused || el.seeking || seekPending) return;
+      const now = Date.now();
+      const moving = Math.abs(el.currentTime - lastTickPos) >= 0.05;
+      // HAVE_FUTURE_DATA or better means the decoder has something to play,
+      // so a still clock is harmless there. Only a data-starved element that
+      // has stopped advancing counts as a stall.
+      if (moving || el.readyState >= 3) {
+        lastTickPos = el.currentTime;
+        lastAdvanceAt = now;
+        if (watchdogStalled) {
+          watchdogStalled = false;
+          setBuffering(false);
+          clearStallTimer();
+        }
+        return;
+      }
+      if (!watchdogStalled && now - lastAdvanceAt >= 1500) {
+        watchdogStalled = true;
+        beginStall();
+      }
+    }, 500);
+
     return () => {
       cancelAnimationFrame(raf);
+      clearInterval(watchdog);
       clearStallTimer();
       v.removeEventListener("timeupdate", pushTime);
       v.removeEventListener("seeked", pushTime);
