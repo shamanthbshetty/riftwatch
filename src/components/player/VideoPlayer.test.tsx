@@ -145,6 +145,20 @@ describe("VideoPlayer", () => {
     expect(screen.getByLabelText("Download episode")).toBeInTheDocument();
   });
 
+  it("rewinds from the first seconds without freezing at exactly zero", () => {
+    const { container } = render(<VideoPlayer src={MP4} />);
+    // The first <video> is the offscreen scrub-thumbnail decoder.
+    const video = container.querySelectorAll("video")[1];
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 1, writable: true, configurable: true });
+
+    fireEvent.click(screen.getByLabelText("Back 10 seconds"));
+
+    // Land inside the first segment, not before it. HLS can sit forever if the
+    // playhead is assigned exactly 0 while the first fragment is detached.
+    expect(video.currentTime).toBe(0.05);
+  });
+
   it("clears the buffering wheel once the playhead is moving again", () => {
     const { container } = render(<VideoPlayer src={MP4} />);
     // The first <video> is the offscreen scrub-thumbnail decoder.

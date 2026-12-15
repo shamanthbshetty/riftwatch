@@ -96,6 +96,12 @@ export function useVideoEvents({
     // A seek is not a stall. The watchdog must be suspended while the player
     // jumps, then re-armed only if the new position has no data to play.
     let seekPending = false;
+    // A seek to the very start can fire `seeked` while the HLS source still
+    // reports enough buffered data, yet never advances the clock. Track that
+    // case separately so the watchdog can nudge the loader instead of treating
+    // the frozen playhead as a harmless full buffer.
+    let startSeekPos: number | null = null;
+    let startSeekNudged = false;
     // Media events are not a reliable stall signal: an HLS fragment can
     // starve while readyState stays at HAVE_CURRENT_DATA and no `waiting`
     // ever fires. The watcher below compares the clock instead, so a frozen
@@ -299,13 +305,28 @@ export function useVideoEvents({
       lastPushPos = v.currentTime;
       lastTickPos = v.currentTime;
       lastAdvanceAt = Date.now();
+      startSeekPos = v.currentTime <= 0.05 ? v.currentTime : null;
+      startSeekNudged = false;
     };
     const onSeeked = () => {
       seekPending = false;
       clearStallTimer();
       lastPushPos = v.currentTime;
       const el = videoRef.current;
-      if (!el || el.paused || el.readyState >= 3) {
+      if (!el || el.paused) {
+        startSeekPos = null;
+        onReady();
+        return;
+      }
+      if (el.readyState >= 3) {
+        // `onReady` normally clears the wheel here. A rewind to the first frame
+        // is the exception: the element can report a stale full buffer while
+        // hls.js has nothing to play at zero, so nudge the loader immediately.
+        // The watchdog remains as a fallback if the playhead still never moves.
+        if (startSeekPos !== null && !startSeekNudged) {
+          startSeekNudged = true;
+          ensureLoadRef?.current?.();
+        }
         onReady();
         return;
       }
@@ -353,6 +374,25 @@ export function useVideoEvents({
       if (!el || el.paused || el.seeking || seekPending) return;
       const now = Date.now();
       const moving = Math.abs(el.currentTime - lastTickPos) >= 0.05;
+      if (moving) {
+        startSeekPos = null;
+        startSeekNudged = false;
+      }
+      // A seek to the first frame can leave hls.js with a stale buffer and a
+      // playhead that never starts. The ordinary stall ladder ignores a frozen
+      // clock while readyState is 3+, so nudge the loader once here and let the
+      // stream restart from the first fragment.
+      if (
+        startSeekPos !== null &&
+        !startSeekNudged &&
+        !moving &&
+        Math.abs(el.currentTime - startSeekPos) < 0.05 &&
+        now - lastAdvanceAt >= 1200
+      ) {
+        startSeekNudged = true;
+        ensureLoadRef?.current?.();
+        void el.play().catch(() => {});
+      }
       // HAVE_FUTURE_DATA or better means the decoder has something to play,
       // so a still clock is harmless there. Only a data-starved element that
       // has stopped advancing counts as a stall.

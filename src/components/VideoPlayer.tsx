@@ -270,7 +270,14 @@ export default function VideoPlayer({
     const v = videoRef.current;
     if (!v || !Number.isFinite(t)) return;
     const d = durationRef.current || v.duration || 0;
-    v.currentTime = Math.min(Math.max(0, t), d > 0 ? d - 0.05 : Number.MAX_SAFE_INTEGER);
+    const upper = d > 0 ? Math.max(0, d - 0.05) : Number.MAX_SAFE_INTEGER;
+    const target = Math.min(Math.max(0, t), upper);
+    // HLS can report `seeked` at exactly zero while the first fragment is
+    // still detached from the playhead. Land just inside the first segment
+    // and nudge the loader so an early rewind keeps playing instead of
+    // sitting frozen on 0:00.
+    const restart = target < 0.05;
+    v.currentTime = restart ? Math.min(0.05, upper) : target;
     setCurrentTime(v.currentTime);
   }, []);
 

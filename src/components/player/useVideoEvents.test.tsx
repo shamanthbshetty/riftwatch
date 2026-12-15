@@ -161,6 +161,7 @@ describe("seek recovery", () => {
 
   it("does not treat a seek into buffered data as a stall", () => {
     const { video, recover, ensureLoad, stallTimerRef } = setup({ readyState: 4 });
+    Object.defineProperty(video, "currentTime", { value: 12, configurable: true });
 
     act(() => {
       video.dispatchEvent(new Event("seeking"));
@@ -171,6 +172,23 @@ describe("seek recovery", () => {
     expect(stallTimerRef.current).toBeNull();
     expect(ensureLoad).not.toHaveBeenCalled();
     expect(recover).not.toHaveBeenCalled();
+  });
+
+  it("nudges hls.js once when an early rewind freezes on the first frame", () => {
+    const { video, ensureLoad, recover, stallTimerRef } = setup({ readyState: 4 });
+    Object.defineProperty(video, "currentTime", { value: 0.05, configurable: true });
+
+    act(() => {
+      video.dispatchEvent(new Event("seeking"));
+      video.dispatchEvent(new Event("seeked"));
+      vi.advanceTimersByTime(3000);
+    });
+
+    expect(ensureLoad).toHaveBeenCalledTimes(1);
+    // A full-buffer playhead that is still frozen gets one clean restart, not
+    // a provider failover.
+    expect(recover).not.toHaveBeenCalled();
+    expect(stallTimerRef.current).toBeNull();
   });
 
   it("ignores a waiting fired mid-seek and decides on seeked instead", () => {
