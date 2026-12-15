@@ -10,6 +10,10 @@ import { useScrubPreview } from "./useScrubPreview";
 beforeAll(() => {
   HTMLMediaElement.prototype.load = () => {};
   HTMLMediaElement.prototype.pause = () => {};
+  HTMLCanvasElement.prototype.getContext = (() => ({
+    drawImage: () => {},
+  })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.toDataURL = () => "data:image/jpeg;base64,stub";
 });
 
 beforeEach(() => vi.useFakeTimers());
@@ -25,6 +29,32 @@ function Harness() {
 function setup() {
   const { container } = render(<Harness />);
   return container.querySelector("video")!;
+}
+
+/** Give jsdom enough of a media element for the background strip to be built. */
+function withStrip(video: HTMLVideoElement, duration = 100) {
+  const seeks: number[] = [];
+  Object.defineProperty(video, "duration", { value: duration, configurable: true });
+  Object.defineProperty(video, "videoWidth", { value: 168, configurable: true });
+  Object.defineProperty(video, "videoHeight", { value: 94, configurable: true });
+  let pos = 0;
+  Object.defineProperty(video, "currentTime", {
+    get: () => pos,
+    set: (v: number) => {
+      pos = v;
+      seeks.push(v);
+      queueMicrotask(() => video.dispatchEvent(new Event("seeked")));
+    },
+    configurable: true,
+  });
+  return seeks;
+}
+
+async function buildStrip(video: HTMLVideoElement) {
+  await act(async () => {
+    video.dispatchEvent(new Event("loadedmetadata"));
+    await vi.advanceTimersByTimeAsync(5000);
+  });
 }
 
 describe("useScrubPreview", () => {
@@ -63,5 +93,31 @@ describe("useScrubPreview", () => {
     });
 
     expect(video.currentTime).toBe(0);
+  });
+
+  it("builds the thumbnail strip once at load, without any hover", async () => {
+    const video = setup();
+    const seeks = withStrip(video);
+
+    await buildStrip(video);
+
+    expect(seeks.length).toBeGreaterThanOrEqual(40);
+    expect(seeks[0]).toBeCloseTo(1.25, 1); // (0.5 / 40) * 100
+    expect(seeks[39]).toBeCloseTo(98.75, 1);
+  });
+
+  it("serves hover frames from the strip without seeking the decoder again", async () => {
+    const video = setup();
+    const seeks = withStrip(video);
+    await buildStrip(video);
+
+    const before = seeks.length;
+    act(() => {
+      hook.seekPreview(50);
+      hook.seekPreview(75);
+    });
+
+    expect(seeks.length).toBe(before);
+    expect(hook.previewFrame).toBe("data:image/jpeg;base64,stub");
   });
 });
