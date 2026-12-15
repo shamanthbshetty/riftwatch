@@ -33,6 +33,18 @@ fn availability_detail_defaults_to_empty_lists() {
 }
 
 #[test]
+fn availability_detail_drops_specials_the_providers_cannot_serve() {
+    // AllAnime lists episode 0 and fractional specials; the stream providers
+    // only index whole numbers, so those entries can never resolve.
+    let show = json!({"availableEpisodesDetail": {
+        "sub": ["0", "1", "13", "13.5", "25"], "dub": ["1", "25"]
+    }});
+    let detail = avail_detail(&show);
+    assert_eq!(detail.sub, vec!["1", "13", "25"]);
+    assert_eq!(detail.dub, vec!["1", "25"]);
+}
+
+#[test]
 fn estimated_episode_detail_is_one_based() {
     let detail = estimated_episode_detail(3);
     assert_eq!(detail.sub, vec!["1", "2", "3"]);

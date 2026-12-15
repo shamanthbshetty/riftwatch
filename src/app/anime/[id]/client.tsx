@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/tauri-router";
+import { playableEpisodeNumbers } from "@/lib/playable-episodes";
 import { useRouteParam } from "@/lib/use-route-param";
 import SubDubToggle from "@/components/SubDubToggle";
 import EpisodeList from "@/components/EpisodeList";
@@ -348,13 +349,12 @@ export default function AnimeDetailPage() {
       </div>
     );
 
-  const episodes =
-    mode === "sub"
-      ? (show.availableEpisodesDetail?.sub ?? []).map(Number).sort((a, b) => a - b)
-      : (show.availableEpisodesDetail?.dub ?? []).map(Number).sort((a, b) => a - b);
+  const subEps = playableEpisodeNumbers(show.availableEpisodesDetail?.sub);
+  const dubEps = playableEpisodeNumbers(show.availableEpisodesDetail?.dub);
+  const episodes = mode === "sub" ? subEps : dubEps;
 
-  const subCount = (show.availableEpisodesDetail?.sub ?? []).length;
-  const dubCount = (show.availableEpisodesDetail?.dub ?? []).length;
+  const subCount = subEps.length;
+  const dubCount = dubEps.length;
 
   const firstEp = episodes[0] ?? 1;
   // "JP" means romaji, never Japanese script.
@@ -364,8 +364,7 @@ export default function AnimeDetailPage() {
 
   // Only honour the saved position when that episode still exists in its own
   // mode's list — a stale dub position shouldn't hijack a sub-only catalogue.
-  const resumeTarget =
-    resume && (show.availableEpisodesDetail?.[resume.mode] ?? []).map(Number).includes(resume.ep) ? resume : null;
+  const resumeTarget = resume && (resume.mode === "sub" ? subEps : dubEps).includes(resume.ep) ? resume : null;
 
   return (
     <div className="max-w-7xl mx-auto page-top pb-6 space-y-8">

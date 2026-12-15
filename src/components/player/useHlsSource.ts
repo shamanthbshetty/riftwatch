@@ -261,7 +261,9 @@ export function useHlsSource({
           ) {
             networkRecoveries++;
             totalRecoveries++;
-            setBuffering(true);
+            // The wheel belongs to a playing video. A paused one that hits a
+            // network error is not buffering — it is waiting for the user.
+            if (!video.paused) setBuffering(true);
             hls.startLoad();
             return;
           }

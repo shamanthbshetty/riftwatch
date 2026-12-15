@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { playableEpisodeNumbers } from "@/lib/playable-episodes";
 import { getLastWatched, getWatchlist, setShowCache, setTitlesCache } from "@/lib/storage";
 import { readCachedTitles } from "./source-pref";
 import type { ShowInfo } from "./types";
@@ -83,12 +84,8 @@ export function useShowInfo(id: string, titleRef: React.RefObject<string>) {
                     // re-run the success path by treating d2 as d
                     // (fall through to normal handling below by assigning)
                     // We'll handle inline:
-                    const allSubEps = (d2.availableEpisodesDetail?.sub ?? [])
-                      .map(Number)
-                      .sort((a: number, b: number) => a - b);
-                    const allDubEps = (d2.availableEpisodesDetail?.dub ?? [])
-                      .map(Number)
-                      .sort((a: number, b: number) => a - b);
+                    const allSubEps = playableEpisodeNumbers(d2.availableEpisodesDetail?.sub);
+                    const allDubEps = playableEpisodeNumbers(d2.availableEpisodesDetail?.dub);
                     const info: ShowInfo = {
                       _id: d2._id ?? "",
                       name: d2.name,
@@ -156,8 +153,8 @@ export function useShowInfo(id: string, titleRef: React.RefObject<string>) {
           if (!cancelled) setState({ id, titles: cachedEpTitles, showInfo: null, epError: EP_UPSTREAM_DOWN });
           return;
         }
-        const allSubEps = (d.availableEpisodesDetail?.sub ?? []).map(Number).sort((a: number, b: number) => a - b);
-        const allDubEps = (d.availableEpisodesDetail?.dub ?? []).map(Number).sort((a: number, b: number) => a - b);
+        const allSubEps = playableEpisodeNumbers(d.availableEpisodesDetail?.sub);
+        const allDubEps = playableEpisodeNumbers(d.availableEpisodesDetail?.dub);
         const info: ShowInfo = {
           _id: d._id ?? "",
           name: d.name,

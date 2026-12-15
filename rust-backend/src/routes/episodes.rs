@@ -250,9 +250,26 @@ fn str_vec(v: &Value) -> Vec<String> {
 fn avail_detail(s: &Value) -> AvailDetail {
     let detail = s.get("availableEpisodesDetail").unwrap_or(&Value::Null);
     AvailDetail {
-        sub: str_vec(&detail["sub"]),
-        dub: str_vec(&detail["dub"]),
+        sub: playable_episodes(str_vec(&detail["sub"])),
+        dub: playable_episodes(str_vec(&detail["dub"])),
     }
+}
+
+/// Keep only the episode numbers the stream providers can actually serve.
+///
+/// The catalogue (AllAnime) lists special episodes as `0` or with a fractional
+/// number (`13.5`, `1061.5`). The stream providers index regular episodes by
+/// whole number, so those specials have no playable source — they only ever
+/// open a "No sources found" page. They are dropped from the list the app
+/// shows instead of being offered as buttons that can never play.
+fn playable_episodes(list: Vec<String>) -> Vec<String> {
+    list.into_iter()
+        .filter(|v| {
+            v.parse::<f64>()
+                .map(|n| n.is_finite() && n >= 1.0 && n.fract() == 0.0)
+                .unwrap_or(false)
+        })
+        .collect()
 }
 
 fn estimated_episode_detail(count: i64) -> AvailDetail {

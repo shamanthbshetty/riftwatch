@@ -232,4 +232,56 @@ describe("clock watcher", () => {
     expect(setBuffering).not.toHaveBeenCalledWith(true);
     expect(stallTimerRef.current).toBeNull();
   });
+
+  it("clears the wheel while the clock advances, even on a low readyState", () => {
+    // readyState can sit at HAVE_CURRENT_DATA (2) while the clock still
+    // ticks — a wheel left over from an earlier hiccup then sits on top of
+    // live video.
+    const { video, setBuffering } = setup({ readyState: 2 });
+
+    Object.defineProperty(video, "currentTime", { value: 5, configurable: true });
+    act(() => {
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+
+    expect(setBuffering).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("pause handling", () => {
+  it("takes the wheel down when the user pauses", () => {
+    const { video, setBuffering, stallTimerRef } = setup({ readyState: 2 });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(setBuffering).toHaveBeenCalledWith(true);
+
+    Object.defineProperty(video, "paused", { value: true, configurable: true });
+    act(() => {
+      video.dispatchEvent(new Event("pause"));
+    });
+
+    expect(setBuffering).toHaveBeenLastCalledWith(false);
+    expect(stallTimerRef.current).toBeNull();
+  });
+
+  it("does not resume the episode behind the user's back", () => {
+    // The recovery ladder used to fire ten seconds after a pause, reload the
+    // source and call play() — un-pausing an episode the user had stopped.
+    const { video, recover, onError } = setup({ readyState: 2 });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    Object.defineProperty(video, "paused", { value: true, configurable: true });
+    act(() => {
+      video.dispatchEvent(new Event("pause"));
+      vi.advanceTimersByTime(30000);
+    });
+
+    expect(recover).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

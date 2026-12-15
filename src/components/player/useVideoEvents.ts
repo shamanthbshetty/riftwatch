@@ -103,16 +103,28 @@ export function useVideoEvents({
     let lastTickPos = v.currentTime;
     let lastAdvanceAt = Date.now();
     let watchdogStalled = false;
+    // Last playhead position seen by the timeupdate handler. A playhead that
+    // advances is proof of playback on its own — readyState can sit at
+    // HAVE_CURRENT_DATA (2) while the clock still ticks, and a wheel left
+    // over from a recovered hiccup then sits on top of live video.
+    let lastPushPos = v.currentTime;
 
     const pushTime = () => {
-      if (!scrubRef.current) setCurrentTime(v.currentTime);
+      const pos = v.currentTime;
+      const advanced = pos - lastPushPos > 0.01;
+      if (advanced) lastPushPos = pos;
+      if (!scrubRef.current) setCurrentTime(pos);
       // A moving playhead is proof that the stream is playing, whatever a
       // waiting/stalled event may have said a moment ago. Clear a spinner
       // left behind by a network hiccup that recovered without a new
       // `playing` event — otherwise the wheel sits on top of live video.
-      // HAVE_CURRENT_DATA (2) is not proof: the decoder can hold exactly one
-      // frame and still be out of data, which is precisely a stall.
-      if (!v.paused && !v.seeking && v.readyState >= 3) setBuffering(false);
+      // A frozen playhead is not proof of a stall on its own: the decoder can
+      // hold exactly one frame and still be out of data, which is precisely a
+      // stall — that case is covered by readyState < 3 plus the watchdog.
+      if (!v.paused && !v.seeking && (advanced || v.readyState >= 3)) {
+        setBuffering(false);
+        watchdogStalled = false;
+      }
       // Throttled resume-position save (every 5s) so a refresh/crash mid-episode
       // still lets "Continue Watching" reopen at the right spot.
       const key = storageKeyRef.current;
@@ -141,10 +153,28 @@ export function useVideoEvents({
     };
     const onPlay = () => {
       setPlaying(true);
+      // Re-arm the watchdog from the moment playback is requested, so a
+      // pause of any length cannot leave a stale "last advanced" timestamp
+      // that would flag a stall on the very first tick after resuming.
+      lastAdvanceAt = Date.now();
+      lastTickPos = v.currentTime;
+      lastPushPos = v.currentTime;
+      watchdogStalled = false;
     };
     const onPause = () => {
       setPlaying(false);
       setControlsOn(true);
+      // A paused player is not buffering. The wheel has to go, and the
+      // recovery ladder with it — otherwise the ladder fires ten seconds
+      // later, reloads the source and resumes the episode the user just
+      // paused. (The wheel surviving a pause was the visible symptom: the
+      // spinner stayed on a still frame forever.)
+      setBuffering(false);
+      clearStallTimer();
+      watchdogStalled = false;
+      lastAdvanceAt = Date.now();
+      lastTickPos = v.currentTime;
+      lastPushPos = v.currentTime;
       const key = storageKeyRef.current;
       if (key) saveResumePos(key, v.currentTime, v.duration);
     };
@@ -173,6 +203,14 @@ export function useVideoEvents({
     const tryRecover = () => {
       const el = videoRef.current;
       if (!el) return;
+      // The user paused (or the episode changed) while the ladder was armed:
+      // there is nothing to recover, and resuming playback behind their back
+      // is worse than doing nothing.
+      if (el.paused) {
+        setBuffering(false);
+        clearStallTimer();
+        return;
+      }
       if (Math.abs(el.currentTime - stallStartRef.current.pos) >= 0.25) {
         // Recovered on its own.
         setBuffering(false);
@@ -247,6 +285,7 @@ export function useVideoEvents({
       watchdogStalled = false;
       lastAdvanceAt = Date.now();
       lastTickPos = videoRef.current?.currentTime ?? 0;
+      lastPushPos = videoRef.current?.currentTime ?? 0;
     };
     // `seeked` means the seek finished, NOT that the new position is buffered.
     // Treating it as ready used to cancel the watchdog at exactly the moment
@@ -255,10 +294,16 @@ export function useVideoEvents({
     const onSeeking = () => {
       seekPending = true;
       clearStallTimer();
+      // A seek jumps the clock; that jump must not count as playback progress
+      // when the spinner is judged on "the playhead advanced".
+      lastPushPos = v.currentTime;
+      lastTickPos = v.currentTime;
+      lastAdvanceAt = Date.now();
     };
     const onSeeked = () => {
       seekPending = false;
       clearStallTimer();
+      lastPushPos = v.currentTime;
       const el = videoRef.current;
       if (!el || el.paused || el.readyState >= 3) {
         onReady();
