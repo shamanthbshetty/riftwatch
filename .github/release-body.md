@@ -1,7 +1,11 @@
-## What's new in 1.1.21
+## What's new in 1.1.22
 
 ### Fixed
 
-- **The buffering spinner now appears when playback really is stuck**: an HLS fragment can time out while the browser still reports enough data to avoid a `waiting` event. The player now watches the playhead clock as well, so a frozen frame always shows the wheel and clears it again once playback resumes.
-- **Scrub thumbnails follow the pointer**: hovering quickly across the time bar used to keep postponing the seek and leave the first hovered frame on screen. Hover positions are now throttled with the latest position winning, the first hover survives metadata still loading, and a stale thumbnail is cleared while the new one decodes.
-- **Auto-advance loads the next episode immediately**: the next episode's source list and route are warmed while the up-next card is counting down, instead of being resolved from scratch after the countdown expires.
+- **The buffering wheel now clears as soon as you pause**: it only appears when the playhead is genuinely stuck, and pausing cancels the recovery ladder instead of quietly resuming the episode behind your back.
+- **Scrub previews are ready before you hover**: thumbnails are captured once when the episode loads, so sweeping the time bar shows frames instantly without fetching a new segment for every position.
+- **Catalogue-only "specials" no longer appear as dead episodes**: entries such as Episode 0 and 13.5 that no provider actually hosts are filtered from the episode list and the counts, so `SUB (25)` matches the 25 buttons you can actually play.
+
+### Changed
+
+- **Playback settings carry over to the next episode**: speed, quality, subtitle track and sync offset, volume and mute are remembered across episodes and anime instead of resetting on every source change.
