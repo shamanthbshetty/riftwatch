@@ -6,7 +6,9 @@
 // while our own overlay renders the text ABOVE the control bar — native
 // bottom-docked cues would sit under it.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { captionKey, getPlayerPrefs, setPlayerPrefs } from "@/lib/player-prefs";
 
 export interface UseCaptionSyncOptions {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -18,21 +20,40 @@ export interface UseCaptionSyncOptions {
 }
 
 export function useCaptionSync({ videoRef, subtitles, subtitlesKey, autoCaptionIdx }: UseCaptionSyncOptions) {
-  // The user's explicit caption choice (null = auto-select the best track).
-  // All DOM application happens in the sync effect below; this is state-only
-  // so the chip highlight, CC button and overlay stay derived and consistent.
-  // DUB episodes get captions too — the auto picker chooses an English track
-  // when one is available, whether the audio is Japanese or English.
-  const [captionChoice, setCaptionChoice] = useState<number | null>(null);
+  // The choice is stored by language, not by index: every episode exposes a
+  // different track list. null = auto-pick, the sentinel = turned off.
+  const CAPTION_OFF = "__off__";
+  const [savedLang, setSavedLang] = useState<string | null>(() => getPlayerPrefs().captionLang);
+  // Resolve the stored language against the current episode's tracks. An
+  // unknown language falls back to auto so a missing track never breaks subs.
+  const captionChoice = useMemo(() => {
+    if (savedLang === null) return null;
+    if (savedLang === CAPTION_OFF) return -1;
+    const idx = (subtitles ?? []).findIndex((track) => captionKey(track) === savedLang);
+    return idx >= 0 ? idx : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedLang, subtitlesKey]);
+
   const [cueText, setCueText] = useState<string | null>(null);
   // Subtitle sync correction in seconds (positive = subs later). Fine-tuned
   // from the settings panel; sources occasionally ship VTTs offset from the
   // video by a constant second or two.
-  const [captionOffset, setCaptionOffset] = useState(0);
+  const [captionOffset, setRawCaptionOffset] = useState(() => getPlayerPrefs().captionOffset);
 
-  const setCaptionTrack = useCallback((idx: number) => {
-    setCaptionChoice(idx);
+  const setCaptionOffset = useCallback((o: number) => {
+    setRawCaptionOffset(o);
+    setPlayerPrefs({ captionOffset: o });
   }, []);
+
+  const setCaptionTrack = useCallback(
+    (idx: number) => {
+      const track = idx >= 0 ? (subtitles ?? [])[idx] : null;
+      const lang = idx < 0 ? CAPTION_OFF : track ? captionKey(track) : null;
+      setSavedLang(lang);
+      setPlayerPrefs({ captionLang: lang });
+    },
+    [subtitles],
+  );
 
   /* One effect owns everything so late arrivals replay correctly:
      - applies modes for the current choice,

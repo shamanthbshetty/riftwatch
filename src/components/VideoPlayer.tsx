@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VolumeX } from "lucide-react";
 
+import { getPlayerPrefs, setPlayerPrefs } from "@/lib/player-prefs";
 import { useResumePref } from "@/lib/useWatchlists";
 
 import { pickAutoCaption } from "./player/subtitles";
@@ -39,6 +40,9 @@ export default function VideoPlayer({
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Read once per mount: the player is recreated for every episode, so these
+  // are the values carried over from the previous episode or anime.
+  const [initialPrefs] = useState(getPlayerPrefs);
   const resumePref = useResumePref();
   const resumePrefRef = useRef(resumePref);
   useEffect(() => {
@@ -120,9 +124,9 @@ export default function VideoPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const [speed, setSpeed] = useState(1);
+  const [volume, setVolume] = useState(initialPrefs.volume);
+  const [muted, setMuted] = useState(initialPrefs.muted);
+  const [speed, setSpeed] = useState(initialPrefs.speed);
   const [menuOpen, setMenuOpen] = useState(false);
   const [controlsOn, setControlsOn] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -149,6 +153,19 @@ export default function VideoPlayer({
   useEffect(() => {
     srcRef.current = src;
   }, [src]);
+
+  // Apply the carried-over audio settings to the element before the decode
+  // pipeline starts its autoplay attempt (effects run in declaration order).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = initialPrefs.volume;
+    v.muted = initialPrefs.muted;
+    // Loading a new media resource resets playbackRate to defaultPlaybackRate,
+    // so the preference has to live on both properties.
+    v.defaultPlaybackRate = initialPrefs.speed;
+    v.playbackRate = initialPrefs.speed;
+  }, [initialPrefs]);
 
   /* ------- scrub thumbnail pipeline ------- */
   const { preview, setPreview, previewFrame, previewVideoRef, seekPreview, clearPreview } = useScrubPreview(src);
@@ -223,8 +240,12 @@ export default function VideoPlayer({
 
   const toggleMute = useCallback(() => {
     const v = videoRef.current;
-    if (v) v.muted = !v.muted;
+    if (!v) return;
+    v.muted = !v.muted;
     setMutedByAutoplay(false);
+    // Only explicit user actions are remembered — the temporary mute forced
+    // by an autoplay-policy fallback must not become the next episode's setting.
+    setPlayerPrefs({ muted: v.muted, volume: v.volume });
   }, []);
 
   const setVolumeLevel = useCallback((value: number) => {
@@ -232,6 +253,7 @@ export default function VideoPlayer({
     if (!v) return;
     v.volume = value;
     v.muted = value === 0;
+    setPlayerPrefs({ volume: value, muted: value === 0 });
   }, []);
 
   const handleSurfaceClick = useCallback(() => {
@@ -286,7 +308,11 @@ export default function VideoPlayer({
   const pickSpeed = useCallback((r: number) => {
     setSpeed(r);
     const v = videoRef.current;
-    if (v) v.playbackRate = r;
+    if (v) {
+      v.defaultPlaybackRate = r;
+      v.playbackRate = r;
+    }
+    setPlayerPrefs({ speed: r });
   }, []);
 
   /* ------- control visibility (idle hide) ------- */

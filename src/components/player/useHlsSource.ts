@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getPlayerPrefs, setPlayerPrefs } from "@/lib/player-prefs";
+
 import type { LevelInfo } from "./types";
 
 export interface UseHlsSourceOptions {
@@ -44,6 +46,7 @@ export function useHlsSource({
   setMutedByAutoplay,
 }: UseHlsSourceOptions) {
   const [levels, setLevels] = useState<LevelInfo[]>([]);
+  const levelsRef = useRef<LevelInfo[]>([]);
   const [levelPicked, setLevelPicked] = useState(-1); // -1 = auto
   const [activeLevel, setActiveLevel] = useState(-1);
   const hlsRef = useRef<import("hls.js").default | null>(null);
@@ -221,7 +224,23 @@ export function useHlsSource({
               const hb = parseInt(b.label) || 0;
               return hb - ha;
             });
+          levelsRef.current = list;
           setLevels(list);
+          // Re-apply the remembered resolution. Levels differ per stream, so
+          // match by label (e.g. "1080p") rather than by index.
+          const saved = getPlayerPrefs().quality;
+          if (saved && list.length) {
+            const target = parseInt(saved, 10);
+            if (Number.isFinite(target)) {
+              const match = list.reduce((best, l) =>
+                Math.abs(parseInt(l.label, 10) - target) < Math.abs(parseInt(best.label, 10) - target) ? l : best,
+              );
+              if (match) {
+                setLevelPicked(match.index);
+                hls.currentLevel = match.index;
+              }
+            }
+          }
           if (video.paused) void startPlayback(video);
         });
 
@@ -391,6 +410,7 @@ export function useHlsSource({
 
   const pickLevel = useCallback((idx: number) => {
     setLevelPicked(idx);
+    setPlayerPrefs({ quality: idx < 0 ? null : (levelsRef.current.find((l) => l.index === idx)?.label ?? null) });
     const hls = hlsRef.current;
     if (!hls) return;
     if (idx < 0) {
