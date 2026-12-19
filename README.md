@@ -65,6 +65,7 @@ Great if you are looking for an open-source alternative to paid anime streaming 
   let a third-party app bind them.
 - Settings → **What's New** shows the latest GitHub release notes; auto-updates are signed.
 - A one-time guided tour on first launch spotlights the real controls — search, the EN/JP title toggle, your watchlist and Settings. Replay it any time from the **?** button in the nav bar.
+- **Privacy**: optional anonymous telemetry (event names and counts only) is on by default and can be switched off in Settings → Privacy. Nothing is sent unless a build sets `NEXT_PUBLIC_TELEMETRY_URL`; no titles, history or file paths are ever included.
 - Rolling local backups (newest 5) plus manual Export/Import in Settings.
 - Remembers window size/position, with a **Reset window** button in Settings.
 - "Save offline" stores media in a `downloads` folder inside the app config directory:

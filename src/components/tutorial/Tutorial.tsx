@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Joyride, EVENTS, type EventData } from "react-joyride";
+import { Joyride, EVENTS, type EventData, type ButtonType } from "react-joyride";
 import { isTutorialSeen, markTutorialSeen, TUTORIAL_EVENT } from "@/lib/tutorial";
+import { track } from "@/lib/telemetry";
 import { TUTORIAL_STEPS } from "./tutorial-steps";
 
 // The app's cinema-dark tokens, reused verbatim so the tour matches the rest
@@ -19,8 +20,10 @@ const options = {
   width: 340,
   zIndex: 9997,
   showProgress: true,
-  showSkipButton: true,
-  hideCloseButton: true,
+  // react-joyride v3 uses `buttons`; the old showSkipButton/hideCloseButton
+  // flags are ignored. Replace the X with a real Skip button that ends the tour.
+  buttons: ["back", "skip", "primary"] as ButtonType[],
+  closeButtonAction: "skip" as const,
   disableOverlayClose: true,
   scrollDuration: 300,
 };
@@ -59,8 +62,12 @@ const styles = {
     fontSize: 12,
   },
   buttonSkip: {
-    color: "#9AA5B8",
+    color: "#C7D0E0",
     fontSize: 12,
+    padding: "6px 12px",
+    border: "1px solid #2A3444",
+    borderRadius: 8,
+    background: "transparent",
   },
 };
 
@@ -87,6 +94,9 @@ export default function Tutorial() {
   const onEvent = useCallback((data: EventData) => {
     if (data.type === EVENTS.TOUR_END || data.type === EVENTS.ERROR || data.type === EVENTS.TARGET_NOT_FOUND) {
       markTutorialSeen();
+      if (data.type === EVENTS.TOUR_END) {
+        track("tutorial_end", { steps: TUTORIAL_STEPS.length });
+      }
       setRun(false);
     }
   }, []);

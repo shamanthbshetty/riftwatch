@@ -10,6 +10,18 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
+## [Unreleased]
+
+### New
+
+- **Optional anonymous telemetry**: event names and counts only — never titles, history or file paths. It is on by default and can be turned off in **Settings → Privacy**. No data leaves the device until a telemetry endpoint is configured at build time (`NEXT_PUBLIC_TELEMETRY_URL`).
+
+### Fixed
+
+- **The trailer close button no longer overlaps YouTube's settings gear**: it now sits above the video instead of on top of the embed controls.
+- **The tutorial has a real Skip button** instead of the X that only closed the current step.
+- **Unreleased episodes are hidden**: the episode list is capped at the last episode AniList confirms has aired, so an upcoming series no longer offers episodes that do not exist.
+
 ## [1.1.23] - 2026-12-19
 
 ### New

@@ -16,6 +16,13 @@ import {
   subscribeDownloads,
 } from "@/lib/library";
 import { checkForUpdate, getUpdateSnapshot, installUpdate, isTauriApp, subscribeUpdate } from "@/lib/updateStore";
+import {
+  getTelemetrySnapshot,
+  hasTelemetryEndpoint,
+  setTelemetryEnabled,
+  subscribeTelemetry,
+  track,
+} from "@/lib/telemetry";
 
 const RELEASES_URL = "https://github.com/shamanthbshetty/riftwatch/releases";
 const SERVER_MANIFEST = { version: 1, items: [] };
@@ -102,6 +109,65 @@ function StorageSection() {
             className="rounded-lg border border-border px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
           >
             Copy downloads path
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TelemetrySection() {
+  const enabled = useSyncExternalStore(subscribeTelemetry, getTelemetrySnapshot, () => true);
+  const configured = hasTelemetryEndpoint();
+
+  function toggle() {
+    const next = !enabled;
+    setTelemetryEnabled(next);
+    track("telemetry_changed", { enabled: next ? 1 : 0 });
+  }
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-2">
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+          />
+        </svg>
+        Privacy
+      </h2>
+      <div className="bg-surface rounded-xl p-4 border border-border/50">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Anonymous usage telemetry</p>
+            <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+              Sends event names and counts only — never titles, watch history or file paths. On by default; turn it off
+              any time.
+            </p>
+            {!configured && (
+              <p className="mt-1 text-xs text-text-muted">
+                No telemetry endpoint is configured, so nothing is currently sent.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label="Anonymous usage telemetry"
+            onClick={toggle}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+              enabled ? "bg-accent" : "bg-border"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                enabled ? "translate-x-5.5" : "translate-x-0.5"
+              }`}
+            />
           </button>
         </div>
       </div>
@@ -327,6 +393,8 @@ export default function SettingsPage() {
 
       {/* Storage / downloads */}
       <StorageSection />
+
+      <TelemetrySection />
 
       {/* Stats */}
       <section className="space-y-3">

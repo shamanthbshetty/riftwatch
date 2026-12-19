@@ -9,6 +9,7 @@ import ScrollToTop from "@/components/ScrollToTop";
 import UpdatePopup from "@/components/UpdatePopup";
 import ActivityDock from "@/components/ActivityDock";
 import Tutorial from "@/components/tutorial/Tutorial";
+import TelemetryPing from "@/components/TelemetryPing";
 
 export const viewport: Viewport = {
   themeColor: "#0a0a0f",
@@ -88,6 +89,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <ScrollToTop />
           <UpdatePopup />
           <Tutorial />
+          <TelemetryPing />
         </ToastProvider>
       </body>
     </html>

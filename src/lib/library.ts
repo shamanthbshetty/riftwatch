@@ -6,6 +6,7 @@
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { apiUrl, posterUrl } from "@/lib/api-base";
+import { track } from "@/lib/telemetry";
 
 export type DownloadKind = "anime" | "movie" | "tv";
 
@@ -279,6 +280,7 @@ export async function downloadToLibrary(request: DownloadRequest): Promise<Downl
       quality: request.quality ?? null,
     });
     await refreshDownloads();
+    track("download_complete", { kind: request.kind, quality: request.quality ? 1 : 0 });
     return entry;
   } catch (err) {
     // A failed download must not leave the activity dock spinning forever.

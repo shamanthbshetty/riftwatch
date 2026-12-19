@@ -362,47 +362,53 @@ export default function MovieDetailPage() {
             onClick={() => setTrailerOpen(false)}
           >
             <div
-              className="relative w-full mx-auto aspect-video max-h-[calc(100vh-2rem)]"
+              className="mx-auto w-full max-w-[min(100%,calc((100vh-6rem)*16/9))]"
               onClick={(e) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                onClick={() => setTrailerOpen(false)}
-                className="absolute top-2 right-2 z-10 flex items-center justify-center w-8 h-8 rounded-full bg-black/60 text-white/90 hover:text-white hover:bg-black/80 transition-colors"
-                aria-label="Close trailer"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-              {trailerKey ? (
-                <iframe
-                  src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1`}
-                  title="Trailer"
-                  className="w-full h-full rounded-lg"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : !trailerDone ? (
-                <div className="w-full h-full flex items-center justify-center text-white/80 p-6 text-center">
-                  <p className="text-sm">Finding the trailer…</p>
-                </div>
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-white/80 p-6 text-center">
-                  <p className="text-sm">No official trailer on TMDB or AniList.</p>
-                  <a
-                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(title + " trailer")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-border"
-                  >
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                    Search YouTube
-                  </a>
-                </div>
-              )}
+              {/* The close button sits above the embed so it cannot cover
+                  YouTube's own settings gear in the iframe's top-right. */}
+              <div className="flex justify-end pb-2">
+                <button
+                  type="button"
+                  onClick={() => setTrailerOpen(false)}
+                  className="flex items-center justify-center w-9 h-9 rounded-full border border-white/15 bg-black/70 text-white/90 hover:text-white hover:bg-black/90 transition-colors"
+                  aria-label="Close trailer"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+                {trailerKey ? (
+                  <iframe
+                    src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1`}
+                    title="Trailer"
+                    className="w-full h-full rounded-lg"
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : !trailerDone ? (
+                  <div className="w-full h-full flex items-center justify-center text-white/80 p-6 text-center">
+                    <p className="text-sm">Finding the trailer…</p>
+                  </div>
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-white/80 p-6 text-center">
+                    <p className="text-sm">No official trailer on TMDB or AniList.</p>
+                    <a
+                      href={`https://www.youtube.com/results?search_query=${encodeURIComponent(title + " trailer")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 bg-surface-hover hover:bg-border text-foreground px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-border"
+                    >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                      Search YouTube
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
           </div>,
           document.body,
