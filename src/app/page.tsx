@@ -18,6 +18,7 @@ import MovieCard from "@/components/MovieCard";
 import EmptyState, { CardGridSkeleton } from "@/components/Skeleton";
 import type { SearchResult } from "@/lib/allanime";
 import type { MovieResult } from "@/lib/movies";
+import { setNavTab } from "@/lib/nav-tab";
 
 const EMPTY_ANIME: SearchResult[] = [];
 const EMPTY_MOVIES: MovieResult[] = [];
@@ -56,6 +57,9 @@ function HomeContent() {
   const q = searchParams.get("q") ?? "";
   const tab = searchParams.get("tab") ?? "anime";
   const isMovies = tab === "movies";
+  useEffect(() => {
+    setNavTab(isMovies ? "movies" : "anime");
+  }, [isMovies]);
 
   // Search results are tagged with the query that produced them, so typing a new
   // query shows a loading state instead of the previous query's results, and no

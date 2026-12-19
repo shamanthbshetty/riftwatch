@@ -73,6 +73,17 @@ const RELATION_LABELS: Record<string, string> = {
 
 const EMPTY_TITLES: Record<string, string> = {};
 
+/** One value in the two-column catalogue record under the title. */
+function Detail({ label, value }: { label: string; value?: string | number | null }) {
+  if (value === null || value === undefined || value === "") return null;
+  return (
+    <div className="flex gap-1.5">
+      <dt className="shrink-0 text-text-muted">{label}:</dt>
+      <dd className="min-w-0 text-foreground">{value}</dd>
+    </div>
+  );
+}
+
 export default function AnimeDetailPage() {
   const id = useRouteParam("id");
   const router = useRouter();
@@ -361,6 +372,15 @@ export default function AnimeDetailPage() {
   const romajiTitle = show.romajiName || show.nativeName || "";
   const displayTitle =
     titleLang === "jp" ? romajiTitle || show.englishName || show.name : show.englishName || show.name;
+  // Under the title, the other name — romaji for English UI, English for JP UI.
+  const alternateTitle = titleLang === "en" ? romajiTitle || show.name : show.englishName || show.name;
+  const statusLabel = /not yet released/i.test(show.status || "")
+    ? "Upcoming"
+    : show.status === "FINISHED"
+      ? "Finished Airing"
+      : show.status === "RELEASING"
+        ? "Airing"
+        : show.status?.replace(/_/g, " ");
 
   // Only honour the saved position when that episode still exists in its own
   // mode's list — a stale dub position shouldn't hijack a sub-only catalogue.
@@ -374,96 +394,48 @@ export default function AnimeDetailPage() {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      {/* Hero section */}
+      {/* Hero: the poster and the title, and nothing else in this row. */}
       <div className="relative">
         <div className="absolute inset-0 bg-gradient-to-b from-surface/50 to-transparent rounded-xl -z-10" />
         <div className="flex flex-col md:flex-row gap-6 p-6">
           <div className="relative w-full md:w-56 aspect-[3/4] rounded-lg overflow-hidden shadow-2xl shadow-black/50 shrink-0 bg-surface">
             {show.thumbnail && <Image src={show.thumbnail} alt={show.name} fill className="object-cover" unoptimized />}
           </div>
-          <div className="flex-1 space-y-4">
-            <h1 className="text-2xl md:text-3xl font-bold leading-tight">{displayTitle}</h1>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {show.score > 0 && (
-                <span className="bg-badge-sub/20 text-badge-sub px-2 py-0.5 rounded text-xs font-semibold">
-                  MAL {show.score}
-                  {show.reviewCount ? ` · ${show.reviewCount.toLocaleString()} reviews` : ""}
-                </span>
-              )}
-              {/not yet released/i.test(show.status) ? (
-                <span className="bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded text-xs font-semibold">
-                  Upcoming
-                </span>
-              ) : (
-                show.status && (
-                  <span className="bg-surface px-2 py-0.5 rounded text-xs text-text-muted">{show.status}</span>
-                )
-              )}
-              {subCount > 0 && (
-                <span className="bg-badge-sub/20 text-badge-sub px-2 py-0.5 rounded text-xs font-semibold">
-                  SUB {subCount}
-                </span>
-              )}
-              {dubCount > 0 && (
-                <span className="bg-badge-dub/20 text-badge-dub px-2 py-0.5 rounded text-xs font-semibold">
-                  DUB {dubCount}
-                </span>
-              )}
-              {schedule?.nextEpisode && (
-                <span className="bg-accent/20 text-accent px-2 py-0.5 rounded text-xs font-semibold">
-                  Next: Ep {schedule.nextEpisode.episode}
-                  {schedule.nextEpisode.title ? ` — ${schedule.nextEpisode.title}` : ""}
-                </span>
+          <div className="flex-1 min-w-0 space-y-5">
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{displayTitle}</h1>
+              {alternateTitle && alternateTitle !== displayTitle && (
+                <p className="mt-1.5 text-sm leading-snug text-text-secondary">{alternateTitle}</p>
               )}
             </div>
-            {(show.format ||
-              show.season ||
-              show.aired ||
-              show.duration ||
-              show.studios?.length ||
-              show.producers?.length) && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
-                {show.format && (
-                  <span>
-                    Type: <span className="text-foreground">{show.format.replace(/_/g, " ")}</span>
-                  </span>
-                )}
-                {show.season && (
-                  <span>
-                    Premiered: <span className="text-foreground">{show.season}</span>
-                  </span>
-                )}
-                {show.aired && (
-                  <span>
-                    Aired: <span className="text-foreground">{show.aired}</span>
-                  </span>
-                )}
-                {show.duration && (
-                  <span>
-                    Duration: <span className="text-foreground">{show.duration}</span>
-                  </span>
-                )}
-                {show.studios && show.studios.length > 0 && (
-                  <span>
-                    Studios: <span className="text-foreground">{show.studios.join(", ")}</span>
-                  </span>
-                )}
-                {show.producers && show.producers.length > 0 && (
-                  <span>
-                    Producers: <span className="text-foreground">{show.producers.join(", ")}</span>
-                  </span>
-                )}
-              </div>
-            )}
-            {show.genres?.length > 0 && (
+
+            {/* Details, arranged like a catalogue record. */}
+            <dl className="grid gap-x-10 gap-y-1.5 text-xs sm:grid-cols-2">
+              <Detail label="Type" value={show.format?.replace(/_/g, " ")} />
+              <Detail label="MAL" value={show.score > 0 ? show.score.toFixed(2) : undefined} />
+              <Detail label="Premiered" value={show.season} />
+              <Detail label="Duration" value={show.duration} />
+              <Detail label="Aired" value={show.aired} />
+              <Detail label="Episodes" value={Math.max(subCount, dubCount) || undefined} />
+              <Detail label="Status" value={statusLabel} />
+              <Detail
+                label="Next episode"
+                value={schedule?.nextEpisode ? `Ep ${schedule.nextEpisode.episode}` : undefined}
+              />
+              <Detail label="Studios" value={show.studios?.join(", ")} />
+              <Detail label="Producers" value={show.producers?.join(", ")} />
+            </dl>
+
+            {show.genres && show.genres.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {show.genres.map((g) => (
+                {show.genres.slice(0, 3).map((g) => (
                   <span key={g} className="text-xs bg-surface-hover px-2.5 py-1 rounded-full text-text-muted">
                     {g}
                   </span>
                 ))}
               </div>
             )}
+
             {show.description && (
               <p
                 onClick={() => setExpandedKey(descExpanded ? null : key)}
@@ -472,7 +444,8 @@ export default function AnimeDetailPage() {
                 {show.description}
               </p>
             )}
-            <div className="flex items-center gap-3 pt-2 flex-wrap">
+
+            <div className="flex items-center gap-3 pt-1 flex-wrap">
               {episodes.length > 0 ? (
                 <button
                   onClick={() =>

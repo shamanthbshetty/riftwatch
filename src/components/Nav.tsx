@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/tauri-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { refreshStore, setTitleLang, storeSignature } from "@/lib/storage";
+import { getNavTab, getServerNavTab, setNavTab, subscribeNavTab } from "@/lib/nav-tab";
 import { openTutorial } from "@/lib/tutorial";
 import { useNotifications, useTheme, useTitleLang } from "@/lib/useWatchlists";
 import NotificationMenu from "./nav/notification-menu";
@@ -13,9 +14,13 @@ import { useRecentSearches } from "./nav/recent-searches";
 
 export default function Nav() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const tab = searchParams.get("tab") ?? (pathname.startsWith("/movies") ? "movies" : "anime");
+  // No useSearchParams here: it suspends the whole nav on each route change.
+  const tab = useSyncExternalStore(subscribeNavTab, getNavTab, getServerNavTab);
+  useEffect(() => {
+    // Re-read the URL after a client-side navigation to another page.
+    setNavTab();
+  }, [pathname]);
   const isMovies = tab === "movies";
   const titleLang = useTitleLang();
 

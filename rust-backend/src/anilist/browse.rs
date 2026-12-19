@@ -146,7 +146,7 @@ fn build_browse_query(filters: &Value, page: i64) -> (String, Value) {
     args.push(format!("sort: [{}]", sort));
 
     let query = format!(
-        "query Browse({}) {{ Page(page: $page, perPage: $perPage) {{ pageInfo {{ hasNextPage }} media(type: ANIME, isAdult: false, {}) {{ id idMal title {{ romaji english }} coverImage {{ large }} averageScore status genres format episodes seasonYear startDate {{ year month }} duration }} }} }}",
+        "query Browse({}) {{ Page(page: $page, perPage: $perPage) {{ pageInfo {{ hasNextPage total }} media(type: ANIME, isAdult: false, {}) {{ id idMal title {{ romaji english }} coverImage {{ large }} averageScore status genres format episodes seasonYear startDate {{ year month }} duration }} }} }}",
         var_defs.join(", "),
         args.join(", ")
     );
@@ -160,7 +160,7 @@ pub async fn browse_anime(
     client: &reqwest::Client,
     filters: &Value,
     page: i64,
-) -> Result<(Vec<Value>, bool), String> {
+) -> Result<(Vec<Value>, bool, i64), String> {
     let (query, vars) = build_browse_query(filters, page);
     let j = anilist_post(client, &query, &vars, Duration::from_secs(10)).await?;
     let media = j["data"]["Page"]["media"]
@@ -187,10 +187,10 @@ pub async fn browse_anime(
             row
         })
         .collect();
-    let has_more = j["data"]["Page"]["pageInfo"]["hasNextPage"]
-        .as_bool()
-        .unwrap_or(false);
-    Ok((items, has_more))
+    let page_info = &j["data"]["Page"]["pageInfo"];
+    let has_more = page_info["hasNextPage"].as_bool().unwrap_or(false);
+    let total = page_info["total"].as_i64().unwrap_or(0);
+    Ok((items, has_more, total))
 }
 
 /// New series whose AniList start date falls in a window. Airing schedules

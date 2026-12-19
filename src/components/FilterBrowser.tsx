@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AnimeCard from "./AnimeCard";
 import EmptyState, { CardGridSkeleton } from "./Skeleton";
 import { useWatchlistItems, useTitleLang } from "@/lib/useWatchlists";
@@ -24,6 +24,40 @@ interface BrowseResponse {
   items: BrowseItem[];
   hasMore: boolean;
   page: number;
+  total?: number;
+}
+
+const COLUMNS_KEY = "riftwatch:filter-columns";
+const DEFAULT_COLUMNS = 3;
+const PAGE_SIZE = 20;
+
+// A tiny external store: the grid choice survives visits without a setState
+// inside an effect (which React's lint rules rightly flag).
+const columnListeners = new Set<() => void>();
+let savedColumns = DEFAULT_COLUMNS;
+if (typeof window !== "undefined") {
+  try {
+    const value = Number(window.localStorage.getItem(COLUMNS_KEY));
+    if (value === 2 || value === 4) savedColumns = value;
+  } catch {
+    /* storage disabled — keep the default */
+  }
+}
+function chooseColumns(n: number) {
+  savedColumns = n;
+  try {
+    window.localStorage.setItem(COLUMNS_KEY, String(n));
+  } catch {
+    /* storage disabled — the choice still applies for this visit */
+  }
+  columnListeners.forEach((fn) => fn());
+}
+function subscribeColumns(fn: () => void) {
+  columnListeners.add(fn);
+  return () => columnListeners.delete(fn);
+}
+function getColumns() {
+  return savedColumns;
 }
 
 type Option = { value: string; label: string };
@@ -336,6 +370,77 @@ function EpisodeRange({ draft, setDraft }: { draft: Draft; setDraft: (f: (d: Dra
   );
 }
 
+/** Compact numbered pager with a distinct, quiet treatment. */
+function Pagination({
+  page,
+  totalPages,
+  disabled,
+  onSelect,
+}: {
+  page: number;
+  totalPages: number;
+  disabled: boolean;
+  onSelect: (page: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  const entries: (number | "gap")[] = [1];
+  const start = Math.max(2, page - 1);
+  const end = Math.min(totalPages - 1, page + 1);
+  if (start > 2) entries.push("gap");
+  for (let i = start; i <= end; i++) entries.push(i);
+  if (end < totalPages - 1) entries.push("gap");
+  if (totalPages > 1) entries.push(totalPages);
+
+  const arrow =
+    "flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-sm text-text-muted transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+
+  return (
+    <nav aria-label="Result pages" className="flex flex-wrap items-center justify-center gap-1.5 pt-2">
+      <button
+        type="button"
+        className={arrow}
+        aria-label="Previous page"
+        disabled={disabled || page <= 1}
+        onClick={() => onSelect(page - 1)}
+      >
+        ‹
+      </button>
+      {entries.map((entry, index) =>
+        entry === "gap" ? (
+          <span key={`gap-${index}`} className="px-1 text-xs text-text-secondary">
+            ···
+          </span>
+        ) : (
+          <button
+            key={entry}
+            type="button"
+            aria-label={`Page ${entry}`}
+            aria-current={entry === page ? "page" : undefined}
+            disabled={disabled || entry === page}
+            onClick={() => onSelect(entry)}
+            className={`min-w-8 rounded-lg px-2.5 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+              entry === page
+                ? "bg-accent text-white"
+                : "border border-border bg-surface text-text-muted hover:text-foreground"
+            }`}
+          >
+            {entry}
+          </button>
+        ),
+      )}
+      <button
+        type="button"
+        className={arrow}
+        aria-label="Next page"
+        disabled={disabled || page >= totalPages}
+        onClick={() => onSelect(page + 1)}
+      >
+        ›
+      </button>
+    </nav>
+  );
+}
+
 export default function FilterBrowser() {
   // No useSearchParams: in a static Tauri export the App Router search-params
   // context can suspend the component forever (leaving the skeleton grid up
@@ -349,7 +454,9 @@ export default function FilterBrowser() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const [columns, setColumns] = useState(3);
+  // A new filtered search always resets the view to the default column count.
+  const columns = useSyncExternalStore(subscribeColumns, getColumns, () => DEFAULT_COLUMNS);
+  const [total, setTotal] = useState(0);
   const watchlist = useWatchlistItems();
   const titleLang = useTitleLang();
 
@@ -381,6 +488,7 @@ export default function FilterBrowser() {
         if (cancelled) return;
         setItems(data.items);
         setHasMore(Boolean(data.hasMore));
+        setTotal(Number(data.total) || 0);
         setPage(1);
       })
       .catch(() => {
@@ -422,26 +530,26 @@ export default function FilterBrowser() {
     const qs = p.toString();
     setItems(null);
     setPage(1);
+    setTotal(0);
     setFailed(false);
+    chooseColumns(DEFAULT_COLUMNS);
     setActiveQuery(qs);
     window.history.replaceState(null, "", `/browse/filter${qs ? `?${qs}` : ""}`);
   }
 
-  function loadMore() {
-    const next = page + 1;
+  function goToPage(next: number) {
+    if (next < 1 || next === page || loadingMore) return;
     setLoadingMore(true);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     fetch(`/api/browse${activeQuery ? `?${activeQuery}&page=${next}` : `?page=${next}`}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: BrowseResponse) => {
-        const incoming = Array.isArray(data.items) ? data.items : [];
-        setItems((prev) => {
-          const seen = new Set((prev ?? []).map((i) => i._id));
-          return [...(prev ?? []), ...incoming.filter((i) => !seen.has(i._id))];
-        });
+        setItems(Array.isArray(data.items) ? data.items : []);
         setHasMore(Boolean(data.hasMore));
+        setTotal(Number(data.total) || 0);
         setPage(next);
+        window.scrollTo({ top: 0, behavior: "smooth" });
       })
       .catch(() => {})
       .finally(() => {
@@ -563,6 +671,9 @@ export default function FilterBrowser() {
               setSearchDraft("");
               setItems(null);
               setFailed(false);
+              setPage(1);
+              setTotal(0);
+              chooseColumns(DEFAULT_COLUMNS);
               setActiveQuery("");
               window.history.replaceState(null, "", "/browse/filter");
             }}
@@ -617,24 +728,18 @@ export default function FilterBrowser() {
               />
             ))}
           </div>
-          {hasMore && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-              >
-                {loadingMore ? "Loading…" : "Load more"}
-              </button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={Math.max(page, Math.ceil(total / PAGE_SIZE))}
+            disabled={loadingMore}
+            onSelect={goToPage}
+          />
           <div className="flex justify-end gap-1 pt-2">
             {[2, 3, 4].map((n) => (
               <button
                 key={n}
                 type="button"
-                onClick={() => setColumns(n)}
+                onClick={() => chooseColumns(n)}
                 aria-label={`${n} column view`}
                 className={`flex h-8 w-8 items-center justify-center rounded border transition-colors ${
                   columns === n

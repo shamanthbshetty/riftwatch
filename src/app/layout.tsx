@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import Notifiers from "@/components/Notifiers";
@@ -81,9 +80,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ToastProvider>
           <TauriBootstrap />
           <Notifiers />
-          <Suspense>
-            <Nav />
-          </Suspense>
+          <Nav />
           <main className="flex-1 page-enter">{children}</main>
           <ActivityDock />
           <ScrollToTop />

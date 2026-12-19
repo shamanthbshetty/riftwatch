@@ -100,8 +100,9 @@ pub async fn browse(State(state): State<AppState>, Query(q): Query<BrowseQ>) -> 
     }
 
     match anilist::browse_anime(&state.http, &Value::Object(filters), page).await {
-        Ok((items, has_more)) => {
-            Json(json!({ "items": items, "hasMore": has_more, "page": page })).into_response()
+        Ok((items, has_more, total)) => {
+            Json(json!({ "items": items, "hasMore": has_more, "page": page, "total": total }))
+                .into_response()
         }
         Err(e) => err_502(&e),
     }
