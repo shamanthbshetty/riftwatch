@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/lib/tauri-router";
 import { useRouteParam } from "@/lib/use-route-param";
@@ -31,7 +31,14 @@ import { showRefMatches } from "@/lib/show-match";
 import { useWatchlistItems, useAllHistory, useWatchedUpTo, useAutoplayPref, useSkipPref } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
 import { backendMediaUrl, backendUrl } from "@/lib/api-base";
-import { invoke } from "@tauri-apps/api/core";
+import {
+  downloadToLibrary,
+  getDownloadsSnapshot,
+  isEpisodeDownloaded,
+  libraryFileUrl,
+  refreshDownloads,
+  subscribeDownloads,
+} from "@/lib/library";
 
 const EMPTY_SOURCES: Source[] = [];
 const EMPTY_SUBTITLES: NonNullable<Source["subtitles"]> = [];
@@ -49,6 +56,8 @@ function WatchContent() {
   const ep = epParam && /^\d{1,4}(\.\d{1,2})?$/.test(epParam) ? epParam : "1";
   const mode = modeParam === "dub" ? "dub" : "sub";
   const titleParam_url = searchParams.get("title");
+  const offlineId = searchParams.get("offline");
+  const [offlineSrc, setOfflineSrc] = useState("");
 
   const autoPlay = useAutoplayPref();
   // Page index stored WITH the series/mode it belongs to: adjusting during
@@ -96,6 +105,17 @@ function WatchContent() {
     // eslint-disable-next-line react-hooks/immutability
     if (showInfo?.name) titleRef.current = showInfo.name;
   }, [showInfo?.name]);
+
+  // The offline library decides whether this episode can be saved again.
+  const downloads = useSyncExternalStore(subscribeDownloads, getDownloadsSnapshot, getDownloadsSnapshot);
+  useEffect(() => {
+    void refreshDownloads();
+  }, []);
+  const downloadTitleId = showInfo?._id || id;
+  const alreadyDownloaded = useMemo(
+    () => isEpisodeDownloaded(downloads, "anime", downloadTitleId, null, Number(ep), mode),
+    [downloads, downloadTitleId, ep, mode],
+  );
 
   // Matched against every identity this page can prove — the entry may have
   // been added from a different surface (detail page/spotlight/schedule) that
@@ -234,6 +254,23 @@ function WatchContent() {
     // letting it retrigger the effect caused a double fetch mid-playback.
   }, [id, ep, mode, retryKey, streamKey, episodeKey, setEpError]);
 
+  // A Library card can open an episode directly from its saved file. Resolve
+  // the id against the manifest and turn the path into a Tauri asset URL.
+  useEffect(() => {
+    let cancelled = false;
+    if (!offlineId) return;
+    void (async () => {
+      await refreshDownloads();
+      const entry = getDownloadsSnapshot().items.find((item) => item.id === offlineId);
+      if (!entry) return;
+      const url = await libraryFileUrl(entry.path);
+      if (!cancelled) setOfflineSrc(url);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineId]);
+
   // Resolve the chosen source into a playable URL.
   const streamUrl = useMemo(() => {
     const src = sources[selectedSource];
@@ -259,6 +296,7 @@ function WatchContent() {
             : "";
     return backendUrl(`/api/proxy?src=${encodeURIComponent(url)}&referer=${encodeURIComponent(referer)}`);
   }, [sources, selectedSource]);
+  const playbackSrc = offlineSrc || streamUrl;
 
   // Subtitle URLs come from the backend as relative proxy paths; in Tauri they
   // must resolve against the sidecar rather than the custom protocol origin.
@@ -388,26 +426,38 @@ function WatchContent() {
     goTo(Math.max(1, Number(ep) - 1), mode);
   }, [ep, mode, goTo]);
 
-  const downloadEpisode = useCallback(async () => {
-    if (!streamUrl || !(streamUrl.includes("m3u8") || streamUrl.includes("mp4-proxy"))) {
-      toast("This source can't be saved offline");
-      return;
-    }
-    try {
-      const filename = `${id}-ep${ep}-${mode}.mp4`;
-      const command = streamUrl.includes("m3u8") ? "download_hls" : "download_offline";
-      // Let the user pick where the file lands; cancelling the dialog aborts.
-      const destination = await invoke<string | null>("pick_save_location", { filename });
-      if (!destination) return;
-      const path = await invoke<string>(command, { url: streamUrl, filename, destination });
-      const list: unknown[] = JSON.parse(localStorage.getItem("offline-downloads") || "[]");
-      list.unshift({ id, ep, mode, path, title: showInfo?.name || titleParam_url || "", timestamp: Date.now() });
-      localStorage.setItem("offline-downloads", JSON.stringify(list.slice(0, 100)));
-      toast("Saved offline", "success");
-    } catch (error) {
-      toast(`Download failed: ${String(error)}`);
-    }
-  }, [streamUrl, id, ep, mode, showInfo, titleParam_url, toast]);
+  const downloadEpisode = useCallback(
+    async (quality: string | null = null) => {
+      if (alreadyDownloaded) {
+        toast("Already downloaded");
+        return;
+      }
+      if (!streamUrl || !(streamUrl.includes("m3u8") || streamUrl.includes("mp4-proxy"))) {
+        toast("This source can't be saved offline");
+        return;
+      }
+      try {
+        const source = sources[selectedSource];
+        await downloadToLibrary({
+          url: streamUrl,
+          kind: "anime",
+          titleId: showInfo?._id || id,
+          title: showInfo?.name || titleParam_url || id,
+          poster: showInfo?.thumbnail,
+          season: null,
+          episode: Number(ep),
+          episodeTitle: epTitles[ep] || null,
+          mode,
+          source: source?.displayName || source?.sourceName || null,
+          quality,
+        });
+        toast("Saved to Library", "success");
+      } catch (error) {
+        toast(`Download failed: ${String(error)}`);
+      }
+    },
+    [alreadyDownloaded, streamUrl, id, ep, mode, showInfo, titleParam_url, sources, selectedSource, epTitles, toast],
+  );
 
   const onModeChange = useCallback(
     (newMode: "sub" | "dub") => {
@@ -572,8 +622,22 @@ function WatchContent() {
             </div>
           </div>
         ) : (
-          streamUrl &&
-          (sources[selectedSource]?.isEmbed ? (
+          playbackSrc &&
+          (offlineSrc ? (
+            <VideoPlayer
+              key={offlineSrc}
+              src={offlineSrc}
+              type={sources[selectedSource]?.type}
+              onEnded={autoPlay && hasNextEp ? goNext : undefined}
+              onNext={hasNextEp ? goNext : undefined}
+              onPrevious={Number(ep) > 1 ? goPrev : undefined}
+              onFirstPlay={markPlayed}
+              // A saved episode is a fresh copy: always start it from the
+              // beginning, never at the online stream's remembered position.
+              storageKey={undefined}
+              nextLabel={hasNextEp ? nextEpLabel : undefined}
+            />
+          ) : sources[selectedSource]?.isEmbed ? (
             <IframePlayer
               src={streamUrl}
               onError={handleSourceError}
@@ -582,15 +646,16 @@ function WatchContent() {
             />
           ) : (
             <VideoPlayer
-              key={streamUrl}
-              src={streamUrl}
+              key={playbackSrc}
+              src={playbackSrc}
               type={sources[selectedSource]?.type}
               subtitles={playerSubtitles}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}
               onNext={hasNextEp ? goNext : undefined}
               onNearEnd={prefetchNextEpisode}
               onPrevious={Number(ep) > 1 ? goPrev : undefined}
-              onDownload={() => void downloadEpisode()}
+              onDownload={(quality) => void downloadEpisode(quality)}
+              downloadDone={alreadyDownloaded}
               autoAdvance={autoPlay}
               nextTitle={
                 epTitles[String(currentEp + 1)] ? `EP ${currentEp + 1} — ${epTitles[String(currentEp + 1)]}` : undefined

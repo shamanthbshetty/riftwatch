@@ -78,7 +78,7 @@ export default function Nav() {
     <>
       {/* Pill Nav */}
       <nav className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl">
-        <div className="bg-surface/80 backdrop-blur-xl border border-border rounded-full px-1.5 sm:px-2 py-1.5 flex items-center gap-1 shadow-lg shadow-black/20">
+        <div className="bg-surface/35 backdrop-blur-2xl ring-1 ring-inset ring-white/10 border border-border/50 rounded-full px-1.5 sm:px-2 py-1.5 flex items-center gap-1 shadow-lg shadow-black/20">
           {/* Logo */}
           <Link
             href={`/?tab=${tab}`}
@@ -128,6 +128,13 @@ export default function Nav() {
             className={`px-2 sm:px-3 py-1.5 rounded-full text-sm transition-colors ${pathname === "/watchlist" ? "bg-surface-hover text-foreground" : "text-text-muted hover:text-foreground hover:bg-surface-hover"}`}
           >
             Watchlist
+          </Link>
+          <Link
+            href="/library"
+            className={`px-2 sm:px-3 py-1.5 rounded-full text-sm transition-colors ${pathname === "/library" ? "bg-surface-hover text-foreground" : "text-text-muted hover:text-foreground hover:bg-surface-hover"}`}
+            title="Offline library"
+          >
+            Library
           </Link>
 
           {/* Right side icons */}

@@ -1,12 +1,25 @@
-## What's new in 1.1.22
+## What's new in 1.1.23
+
+### New
+
+- **Offline Library for anime, movies and TV**: browse saved titles and episodes, play them offline, and remove downloads from one place.
+- **Choose download quality**: select an available stream level before saving an episode.
+- **Progress you can follow**: the corner ring shows a percentage; click it for each active download or double-click to open the Library.
 
 ### Fixed
 
-- **The buffering wheel now clears as soon as you pause**: it only appears when the playhead is genuinely stuck, and pausing cancels the recovery ladder instead of quietly resuming the episode behind your back.
-- **Scrub previews are ready before you hover**: thumbnails are captured once when the episode loads, so sweeping the time bar shows frames instantly without fetching a new segment for every position.
-- **Catalogue-only "specials" no longer appear as dead episodes**: entries such as Episode 0 and 13.5 that no provider actually hosts are filtered from the episode list and the counts, so `SUB (25)` matches the 25 buttons you can actually play.
-- **Rewinding to the start no longer freezes at 0:00**: seeking back into the first seconds now lands just inside the first segment and nudges the loader if the first frame stays stuck, instead of sitting frozen.
+- **HLS progress is accurate and stable**: the total is measured from real segments, appears after enough data arrives, then stays fixed and never falls below bytes saved.
+- **Already-downloaded episodes are protected**: the player labels them as saved and disables duplicate downloads.
+- **Dragging rails and spotlight banners no longer opens a title by accident**: swipes scroll or change slides; ordinary clicks still navigate.
+- **Offline playback starts at the beginning**, instead of resuming an online timestamp.
+- **Library and top navigation switch without a page reload or loading flash.**
+- **Downloads removed outside the app disappear from the Library**, and the dock clears when a download finishes or fails.
+- **Idle CPU and memory use are reduced** while RiftWatch is minimized or in the background.
+- **Playback settings and the download sheet no longer get covered by the Up Next card.**
 
 ### Changed
 
-- **Playback settings carry over to the next episode**: speed, quality, subtitle track and sync offset, volume and mute are remembered across episodes and anime instead of resetting on every source change.
+- **HLS episodes are stored as one video file** with a small byte-range `.m3u8` index, rather than a folder of segment files.
+- **Download folders use readable title names**, with a suffix only when two titles share a name.
+- **Storage settings show one downloads folder path** for all saved content.
+- **Movie detail recommendations share the app's standard section header, gutters and poster rail.**

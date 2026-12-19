@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { MovieResult } from "@/lib/movies";
 import { backdropUrl, posterUrl, mediaImageUrl } from "@/lib/movies";
 import { cachedFetch } from "@/lib/cache";
+import { suppressRailClick } from "@/lib/railDrag";
 import { Skeleton } from "./Skeleton";
 
 interface SpotlightMovie extends MovieResult {
@@ -40,7 +41,12 @@ export default function MovieSpotlightCarousel() {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
-  const dragRef = useRef({ startX: 0, dragging: false });
+  const dragRef = useRef({ startX: 0, dragging: false, moved: false });
+  // Only the poster on screen and the one fading out stay mounted: every
+  // backdrop is painted at full window size, so keeping all seven alive
+  // costs tens of megabytes of texture memory for nothing.
+  const [previous, setPrevious] = useState<number | null>(null);
+  const activeRef = useRef(0);
 
   useEffect(() => {
     cachedFetch<{ movies: MovieResult[] }>("/api/movies/trending")
@@ -61,14 +67,27 @@ export default function MovieSpotlightCarousel() {
   // Rapid clicks must not queue multiple slide jumps, and unmounting inside
   // the 200 ms window must not setState on an unmounted component.
   const changeSlideRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(changeSlideRef.current), []);
+  const dropSlideRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(changeSlideRef.current);
+      clearTimeout(dropSlideRef.current);
+    },
+    [],
+  );
   const changeSlide = useCallback(
     (fn: (i: number, len: number) => number) => {
       clearTimeout(changeSlideRef.current);
       setTransitioning(true);
       changeSlideRef.current = setTimeout(() => {
-        setActive((i) => fn(i, movies.length));
+        const current = activeRef.current;
+        const next = fn(current, movies.length);
+        activeRef.current = next;
+        setActive(next);
+        setPrevious(current === next ? null : current);
         setTransitioning(false);
+        clearTimeout(dropSlideRef.current);
+        dropSlideRef.current = setTimeout(() => setPrevious(null), 800);
       }, 200);
     },
     [movies.length],
@@ -106,14 +125,17 @@ export default function MovieSpotlightCarousel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [hovered, prev, next]);
 
+  const heroRef = useRef<HTMLDivElement>(null);
   const onMouseDown = useCallback((e: React.MouseEvent) => {
-    dragRef.current = { startX: e.clientX, dragging: true };
+    dragRef.current = { startX: e.clientX, dragging: true, moved: false };
   }, []);
 
   const onMouseMove = useCallback(
     (e: React.MouseEvent) => {
       if (!dragRef.current.dragging) return;
       const dx = e.clientX - dragRef.current.startX;
+      // Four pixels is enough to tell a drag from a click on the hero buttons.
+      if (Math.abs(dx) > 4) dragRef.current.moved = true;
       if (Math.abs(dx) > 80) {
         if (dx < 0) next();
         else prev();
@@ -123,8 +145,15 @@ export default function MovieSpotlightCarousel() {
     [next, prev],
   );
 
-  const onMouseUp = useCallback(() => {
+  // Mark the hero as dragged so the following click never opens the link under
+  // the pointer. Shared with TauriBootstrap's document-level interceptor. A
+  // plain click must not set the flag, or it would swallow its own click.
+  const onDragEnd = useCallback(() => {
+    if (!dragRef.current.dragging) return;
+    const moved = dragRef.current.moved;
     dragRef.current.dragging = false;
+    dragRef.current.moved = false;
+    if (moved && heroRef.current) suppressRailClick(heroRef.current, 500);
   }, []);
 
   // Reserve the full hero height while loading. Without this the component
@@ -156,18 +185,22 @@ export default function MovieSpotlightCarousel() {
 
   return (
     <div
+      ref={heroRef}
       className="relative h-[520px] w-full select-none overflow-hidden"
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
+      onMouseUp={onDragEnd}
       onMouseLeave={() => {
-        onMouseUp();
+        onDragEnd();
         setHovered(false);
       }}
       onMouseEnter={() => setHovered(true)}
     >
       {/* Background crossfade */}
-      {movies.map((m) => {
+      {movies.map((m, i) => {
+        // Only the slide on screen and the one fading out keep their
+        // backdrop mounted.
+        if (i !== active && i !== previous) return null;
         const bg = backdropUrl(m.backdrop_path, "w1280");
         return (
           <div

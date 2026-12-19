@@ -76,7 +76,12 @@ export default function NotificationMenu({
           />
         </svg>
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-accent text-white text-[8px] font-bold w-3.5 h-3.5 flex items-center justify-center rounded-full animate-pulse-glow">
+          // The key makes the badge remount whenever the count changes, so the
+          // glow plays once instead of looping forever in the background.
+          <span
+            key={unread}
+            className="absolute -top-0.5 -right-0.5 bg-accent text-white text-[8px] font-bold w-3.5 h-3.5 flex items-center justify-center rounded-full animate-pulse-glow"
+          >
             {unread > 9 ? "9+" : unread}
           </span>
         )}

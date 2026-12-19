@@ -1,6 +1,6 @@
 [package]
 name = "riftwatch"
-version = "1.1.22"
+version = "1.1.23"
 description = "RiftWatch desktop app"
 authors = ["you"]
 license = ""
@@ -12,7 +12,14 @@ rust-version = "1.90"
 
 [lib]
 name = "app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop-only shell (Windows/macOS/Linux - there are no mobile configs in
+# this repo). The `staticlib`/`cdylib` outputs exist only for mobile targets
+# and break the Windows GNU toolchain: rustc emits one PE export per
+# `#[no_mangle]` symbol in the dependency graph, and the ICU crates reached
+# through `url -> idna` push that past the 65535 export-ordinal limit, so
+# mingw's linker aborts with "export ordinal too large". Desktop builds only
+# need the `rlib`.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.6", features = [] }
@@ -21,7 +28,7 @@ tauri-build = { version = "2.7.6", features = [] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.12.7", features = [] }
+tauri = { version = "2.12.7", features = ["protocol-asset"] }
 tauri-plugin-log = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-updater = "2"
@@ -32,5 +39,15 @@ tokio = { version = "1", features = ["fs", "io-util"] }
 futures-util = "0.3"
 open = "5"
 
+# The download tests drive the async downloader against a local HTTP server.
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }
+
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_UI_Shell", "Win32_Foundation"] }
+windows-sys = { version = "0.60", features = [
+  "Win32_UI_Shell",
+  "Win32_Foundation",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Diagnostics_ToolHelp",
+] }

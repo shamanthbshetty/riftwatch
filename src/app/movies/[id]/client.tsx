@@ -27,6 +27,7 @@ import { useToast } from "@/lib/toast";
 import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStatusButton";
 import MovieCard from "@/components/MovieCard";
 import Rail from "@/components/Rail";
+import SectionHeader from "@/components/SectionHeader";
 
 const EMPTY_RECS: MovieResult[] = [];
 
@@ -335,17 +336,20 @@ export default function MovieDetailPage() {
 
       {/* More Like This */}
       {recs.length > 0 && (
-        <section className="pt-10 pb-10">
-          <div className="mb-4 pl-10 pr-4 md:pl-10 md:pr-8">
-            <h2 className="text-lg font-semibold section-title">More Like This</h2>
+        <section className="rw-detail-in pb-14 pt-10">
+          <div className="mx-auto w-full page-gutter">
+            <SectionHeader title="More Like This" note={`Because you watched ${title}`} />
+            <Rail itemCount={recs.length}>
+              {recs.map((m) => (
+                <MovieCard
+                  key={m.id}
+                  movie={{ ...m, media_type: m.media_type ?? type }}
+                  showScore
+                  className="rail-card"
+                />
+              ))}
+            </Rail>
           </div>
-          <Rail itemCount={recs.length}>
-            {recs.map((m) => (
-              <div key={m.id} className="rail-card rail-card-wide">
-                <MovieCard movie={m} showScore />
-              </div>
-            ))}
-          </Rail>
         </section>
       )}
 

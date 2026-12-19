@@ -42,7 +42,7 @@ import UpdatePopup from "./UpdatePopup";
 function offerUpdate() {
   fake.state.status = {
     kind: "available",
-    info: { version: "0.3.18", currentVersion: "0.3.17" },
+    info: { version: "0.3.18", currentVersion: "0.3.17", size: 24_117_248 },
     confirm: false,
   };
 }
@@ -125,14 +125,25 @@ describe("UpdatePopup", () => {
     expect(fake.state.dismissUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the install confirmation on screen even while watching", () => {
-    route.current = "/watch/abc";
+  it("shows the update size before the one-click install", () => {
     offerUpdate();
-    fake.state.status = { ...fake.state.status, confirm: true } as UpdateStatus;
+    fake.state.status = {
+      ...fake.state.status,
+      info: { version: "0.3.18", currentVersion: "0.3.17", size: 24_117_248 },
+    } as UpdateStatus;
     render(<UpdatePopup />);
 
-    expect(screen.getByTestId("update-card")).toBeInTheDocument();
-    expect(screen.queryByTestId("update-bullet")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download & install" })).toBeInTheDocument();
+    expect(screen.getByText("23.0 MB download")).toBeInTheDocument();
+  });
+
+  it("installs in one click from the card even while watching", () => {
+    route.current = "/watch/abc";
+    offerUpdate();
+    render(<UpdatePopup />);
+
+    fireEvent.click(screen.getByTestId("update-bullet"));
+    fireEvent.click(screen.getByRole("button", { name: "Download & install" }));
+
+    expect(fake.state.installUpdate).toHaveBeenCalledTimes(1);
   });
 });

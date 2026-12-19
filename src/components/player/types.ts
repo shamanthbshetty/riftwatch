@@ -32,8 +32,16 @@ export interface VideoPlayerProps {
   onNearEnd?: () => void;
   /** Go back to the previous episode (N/P keyboard shortcuts). */
   onPrevious?: () => void;
-  /** Save the current source offline (shown as a download icon in controls). */
-  onDownload?: () => void;
+  /**
+   * Save the current source offline. Receives the chosen quality label ("720p",
+   * "1080p") or null for the source default / adaptive stream.
+   */
+  onDownload?: (quality: string | null) => void;
+  /**
+   * The episode/movie is already in the offline Library. The download button
+   * turns into a "saved" state instead of downloading it a second time.
+   */
+  downloadDone?: boolean;
   /** Whether `onEnded` auto-advances (drives the countdown on the up-next card). */
   autoAdvance?: boolean;
   skipIntro?: { start: number; end: number } | null;

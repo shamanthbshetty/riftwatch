@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { suppressRailClick, consumeRailClick } from "@/lib/railDrag";
 
 function Chevron({ dir }: { dir: "left" | "right" }) {
   return (
@@ -48,12 +49,16 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
     let startX = 0;
     let scrollStart = 0;
     let moved = false;
+    let suppressClickUntil = 0;
     let velocity = 0;
     let lastX = 0;
     let lastTime = 0;
     let momentumRaf = 0;
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      // Ignore pointer presses on the scroll arrows so they keep working.
+      if (e.button !== 0 || (e.target as Element | null)?.closest("button[aria-label^='Scroll ']")) {
+        return;
+      }
       e.preventDefault();
       if (momentumRaf) {
         cancelAnimationFrame(momentumRaf);
@@ -61,6 +66,9 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
       }
       isDown = true;
       moved = false;
+      // A drag suppresses the next click for a generous window: some WebViews
+      // dispatch click well after pointerup, especially with momentum scrolling.
+      suppressClickUntil = 0;
       startX = e.clientX;
       scrollStart = el.scrollLeft;
       lastX = e.clientX;
@@ -71,7 +79,9 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
     const onMove = (e: PointerEvent) => {
       if (!isDown) return;
       const dx = e.clientX - startX;
-      if (Math.abs(dx) > 10) moved = true;
+      // Four pixels is enough to separate a drag from a tap. The old 10px
+      // threshold let a short drag still fire the card underneath.
+      if (Math.abs(dx) > 4) moved = true;
       el.scrollLeft = scrollStart - dx;
       const now = performance.now();
       const dt = now - lastTime;
@@ -91,10 +101,11 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
       }
       el.style.userSelect = "";
 
-      // Reset moved flag after a short delay to allow click event to fire
-      setTimeout(() => {
-        moved = false;
-      }, 50);
+      if (moved) {
+        suppressClickUntil = performance.now() + 500;
+        suppressRailClick(el, 500);
+      }
+      moved = false;
 
       let v = velocity * 16;
       const decay = 0.92;
@@ -122,18 +133,21 @@ export default function Rail({ children, itemCount = 0 }: { children: ReactNode;
       }
       el.style.userSelect = "";
 
-      // Reset moved flag after a short delay to allow click event to fire
-      setTimeout(() => {
-        moved = false;
-      }, 50);
+      if (moved) {
+        suppressClickUntil = performance.now() + 500;
+        suppressRailClick(el, 500);
+      }
+      moved = false;
       velocity = 0;
     };
-    // Prevent click-through on cards after a drag.
+    // Prevent click-through on cards after a drag. The shared flag is also
+    // checked by TauriBootstrap's earlier document-level click interceptor.
     const onClickCapture = (e: MouseEvent) => {
-      if (moved) {
+      if (moved || performance.now() < suppressClickUntil || consumeRailClick(e.target)) {
         e.preventDefault();
         e.stopPropagation();
         moved = false;
+        suppressClickUntil = 0;
       }
     };
     el.addEventListener("pointerdown", onDown);

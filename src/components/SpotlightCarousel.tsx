@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cachedFetch } from "@/lib/cache";
+import { suppressRailClick } from "@/lib/railDrag";
 import { Skeleton } from "./Skeleton";
 
 interface SpotlightItem {
@@ -23,7 +24,13 @@ export default function SpotlightCarousel() {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
-  const dragRef = useRef({ startX: 0, dragging: false });
+  const dragRef = useRef({ startX: 0, dragging: false, moved: false });
+  // The slide that is fading out. Only the active and the previous slide keep
+  // their image in the DOM: every hero image is painted at full window size,
+  // so mounting all seven of them costs tens of megabytes of texture memory
+  // for pictures nobody is looking at.
+  const [previous, setPrevious] = useState<number | null>(null);
+  const activeRef = useRef(0);
 
   useEffect(() => {
     cachedFetch<SpotlightItem[]>("/api/spotlight")
@@ -38,14 +45,28 @@ export default function SpotlightCarousel() {
   // to move three positions and flicker `transitioning`), and unmounting inside
   // the 200 ms window must not setState on an unmounted component.
   const changeSlideRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(changeSlideRef.current), []);
+  const dropSlideRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(changeSlideRef.current);
+      clearTimeout(dropSlideRef.current);
+    },
+    [],
+  );
   const changeSlide = useCallback(
     (fn: (i: number, len: number) => number) => {
       clearTimeout(changeSlideRef.current);
       setTransitioning(true);
       changeSlideRef.current = setTimeout(() => {
-        setActive((i) => fn(i, shows.length));
+        const current = activeRef.current;
+        const next = fn(current, shows.length);
+        activeRef.current = next;
+        setActive(next);
+        setPrevious(current === next ? null : current);
         setTransitioning(false);
+        // Let the crossfade finish, then release the old image again.
+        clearTimeout(dropSlideRef.current);
+        dropSlideRef.current = setTimeout(() => setPrevious(null), 800);
       }, 200);
     },
     [shows.length],
@@ -86,14 +107,17 @@ export default function SpotlightCarousel() {
   }, [hovered, prev, next]);
 
   // Mouse drag to cycle
+  const heroRef = useRef<HTMLDivElement>(null);
   const onMouseDown = useCallback((e: React.MouseEvent) => {
-    dragRef.current = { startX: e.clientX, dragging: true };
+    dragRef.current = { startX: e.clientX, dragging: true, moved: false };
   }, []);
 
   const onMouseMove = useCallback(
     (e: React.MouseEvent) => {
       if (!dragRef.current.dragging) return;
       const dx = e.clientX - dragRef.current.startX;
+      // Four pixels is enough to tell a drag from a click on the hero buttons.
+      if (Math.abs(dx) > 4) dragRef.current.moved = true;
       if (Math.abs(dx) > 80) {
         if (dx < 0) next();
         else prev();
@@ -102,9 +126,15 @@ export default function SpotlightCarousel() {
     },
     [next, prev],
   );
-
-  const onMouseUp = useCallback(() => {
+  // Mark the hero as dragged so the click the browser fires afterwards never
+  // opens the Watch/Details link under the pointer (shared with TauriBootstrap).
+  // A plain click must not set the flag, or it would swallow its own click.
+  const onDragEnd = useCallback(() => {
+    if (!dragRef.current.dragging) return;
+    const moved = dragRef.current.moved;
     dragRef.current.dragging = false;
+    dragRef.current.moved = false;
+    if (moved && heroRef.current) suppressRailClick(heroRef.current, 500);
   }, []);
 
   // Reserve the full hero height while loading so sections below never jump.
@@ -131,37 +161,42 @@ export default function SpotlightCarousel() {
 
   return (
     <div
+      ref={heroRef}
       className="relative h-[520px] w-full select-none"
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
+      onMouseUp={onDragEnd}
       onMouseLeave={() => {
-        onMouseUp();
+        onDragEnd();
         setHovered(false);
       }}
       onMouseEnter={() => setHovered(true)}
     >
       {/* Background image — crossfade between slides */}
       <div className="absolute inset-0 overflow-hidden">
-        {shows.map((s, i) => (
-          <div
-            key={s._id}
-            className="absolute inset-0 transition-opacity duration-700 ease-in-out"
-            style={{ opacity: i === active ? 1 : 0 }}
-          >
-            {s.thumbnail && (
-              <Image
-                src={s.thumbnail}
-                alt=""
-                fill
-                sizes="100vw"
-                priority={i === 0}
-                unoptimized
-                className="scale-105 object-cover brightness-[0.42]"
-              />
-            )}
-          </div>
-        ))}
+        {shows.map((s, i) => {
+          // Only the slide on screen and the one fading out keep their image.
+          if (i !== active && i !== previous) return null;
+          return (
+            <div
+              key={s._id}
+              className="absolute inset-0 transition-opacity duration-700 ease-in-out"
+              style={{ opacity: i === active ? 1 : 0 }}
+            >
+              {s.thumbnail && (
+                <Image
+                  src={s.thumbnail}
+                  alt=""
+                  fill
+                  sizes="100vw"
+                  priority={i === 0}
+                  unoptimized
+                  className="scale-105 object-cover brightness-[0.42]"
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className="absolute inset-0 bg-gradient-to-r from-background via-background/55 to-background/10" />
       <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-background/40" />

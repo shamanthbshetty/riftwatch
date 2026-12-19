@@ -70,9 +70,13 @@ try {
     const signature = download(sig.id, join(dir, `${key}.sig`))
       .toString("utf8")
       .trim();
+    // GitHub's release asset metadata already carries the byte size. Put it in
+    // the feed so the updater can show "23 MB" before the user clicks Install.
+    const size = assets.get(name)?.size ?? null;
     platforms[key] = {
       signature,
       url: `https://github.com/${REPO}/releases/download/${tag}/${name}`,
+      ...(typeof size === "number" ? { size } : {}),
     };
   }
 

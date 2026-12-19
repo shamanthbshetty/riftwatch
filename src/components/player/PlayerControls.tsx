@@ -3,7 +3,7 @@
 // The control bar: the seek bar with its hover thumbnails and skip markers,
 // plus the row of transport buttons.
 
-import { Download } from "lucide-react";
+import { ArrowDownToLine, Check } from "lucide-react";
 
 import { fmtTime } from "./format";
 import { Icon } from "./icons";
@@ -45,6 +45,8 @@ export interface PlayerControlsProps {
   pipAvailable: boolean;
   togglePip: () => void;
   onDownload?: () => void;
+  /** The episode is already saved offline: the button says so and does nothing. */
+  downloadDone?: boolean;
   isFullscreen: boolean;
   toggleFullscreen: () => void;
   /* ---- skip markers ---- */
@@ -83,6 +85,7 @@ export default function PlayerControls({
   pipAvailable,
   togglePip,
   onDownload,
+  downloadDone,
   isFullscreen,
   toggleFullscreen,
   skipIntro,
@@ -252,14 +255,23 @@ export default function PlayerControls({
             {Icon.pip}
           </button>
         )}
-        {onDownload && (
+        {(onDownload || downloadDone) && (
           <button
-            onClick={onDownload}
-            className="rounded p-1.5 transition hover:bg-white/10"
-            aria-label="Download episode"
-            title="Save offline"
+            onClick={downloadDone ? undefined : onDownload}
+            disabled={downloadDone}
+            className="rounded p-1.5 transition hover:bg-white/10 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            aria-label={downloadDone ? "Already downloaded" : "Download episode"}
+            title={downloadDone ? "Already downloaded" : "Save offline"}
           >
-            <Download className="h-5 w-5" aria-hidden />
+            {downloadDone ? (
+              // A tick instead of the save arrow: the episode is on disk, so
+              // there is nothing left to download.
+              <Check className="h-5 w-5 text-accent" aria-hidden />
+            ) : (
+              // Save-to-disk glyph: an arrow dropping onto a line. The update
+              // prompt uses a refresh glyph, so the two never look alike.
+              <ArrowDownToLine className="h-5 w-5" aria-hidden />
+            )}
           </button>
         )}
         <button

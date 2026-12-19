@@ -9,6 +9,8 @@ export interface UpdateInfo {
   currentVersion: string;
   notes?: string | null;
   date?: string | null;
+  /** Installer byte size from the updater feed, when published. */
+  size?: number | null;
 }
 
 /** Progress of the installer download, emitted by the Rust side. */
@@ -46,6 +48,14 @@ export function isTauriApp(): boolean {
 }
 
 const RELEASES_API = "/api/releases/latest";
+
+/** Keep raw HTTP errors out of the UI — they leak URLs and look alarming. */
+function friendlyError(raw: string): string {
+  if (/latest\.json|fetch|request|network|dns|timed?\s?out|unreachable|update server/i.test(raw)) {
+    return "Couldn't reach the update server. Check your connection and try again.";
+  }
+  return raw;
+}
 
 /**
  * Fetch the published changelog for a release.
@@ -119,7 +129,15 @@ export async function checkForUpdate(options?: { manual?: boolean }) {
       set({ kind: "none" });
     }
   } catch (e) {
-    set({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+    const raw = e instanceof Error ? e.message : String(e);
+    if (!options?.manual) {
+      // A quiet startup check must never throw a red error card at the user:
+      // there may simply be no release published yet, or the machine is
+      // offline. Only an explicit "Check now" reports failures.
+      set({ kind: "none" });
+      return;
+    }
+    set({ kind: "error", message: friendlyError(raw) });
   }
 }
 
@@ -151,6 +169,11 @@ export function cancelInstall() {
 export async function installUpdate() {
   if (!isTauriApp()) return;
   if (state.kind === "installing") return;
+  // A playing video is paused synchronously, which makes VideoPlayer flush the
+  // latest resume position before the app is replaced by the installer.
+  if (typeof document !== "undefined") {
+    document.querySelectorAll("video").forEach((video) => video.pause());
+  }
   set({ kind: "installing", downloaded: 0, total: null });
   let unlisten: UnlistenFn | undefined;
   try {
@@ -164,7 +187,8 @@ export async function installUpdate() {
     await invoke("install_update");
     // The installer relaunches the app; keep the installing state until then.
   } catch (e) {
-    set({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+    const raw = e instanceof Error ? e.message : String(e);
+    set({ kind: "error", message: friendlyError(raw) });
   } finally {
     unlisten?.();
   }

@@ -2,14 +2,13 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { RefreshCw } from "lucide-react";
 import {
-  cancelInstall,
   checkForUpdate,
   dismissUpdate,
   getUpdateSnapshot,
   installUpdate,
   isUpdateDismissed,
-  requestInstall,
   subscribeUpdate,
 } from "@/lib/updateStore";
 import { formatNotes } from "@/components/ReleaseNotes";
@@ -47,14 +46,24 @@ function useWatching(): boolean {
     document.addEventListener("play", evaluate, true);
     document.addEventListener("pause", evaluate, true);
     document.addEventListener("ended", evaluate, true);
-    const timer = window.setInterval(evaluate, 3000);
+    // The timer is the safety net for a video that starts without an event.
+    // It only runs on watch pages: elsewhere there is no video to find, and a
+    // timer that wakes the renderer every few seconds is pure waste.
+    if (!onWatchPage) {
+      return () => {
+        document.removeEventListener("play", evaluate, true);
+        document.removeEventListener("pause", evaluate, true);
+        document.removeEventListener("ended", evaluate, true);
+      };
+    }
+    const timer = window.setInterval(evaluate, 5000);
     return () => {
       document.removeEventListener("play", evaluate, true);
       document.removeEventListener("pause", evaluate, true);
       document.removeEventListener("ended", evaluate, true);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [onWatchPage]);
 
   return onWatchPage || playing;
 }
@@ -101,7 +110,7 @@ export default function UpdatePopup() {
       status.total && status.total > 0 ? Math.min(100, Math.round((status.downloaded / status.total) * 100)) : null;
     return (
       <div
-        className="pointer-events-none fixed bottom-6 left-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
+        className="pointer-events-none fixed bottom-24 right-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
         data-testid="update-card"
       >
         <div className="pointer-events-auto rounded-2xl border border-border bg-surface/95 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl">
@@ -134,7 +143,7 @@ export default function UpdatePopup() {
   if (status.kind === "error") {
     return (
       <div
-        className="pointer-events-none fixed bottom-6 left-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
+        className="pointer-events-none fixed bottom-24 right-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
         data-testid="update-card"
       >
         <div className="pointer-events-auto rounded-2xl border border-red-500/30 bg-surface/95 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl">
@@ -162,31 +171,25 @@ export default function UpdatePopup() {
   }
 
   // ---- update on offer ----------------------------------------------------
-  const { info, confirm } = status;
+  const { info } = status;
+  const sizeLabel =
+    info.size && info.size > 0 ? `${formatBytes(info.size)} download` : "Size will be shown when available";
 
   // Watching something: the offer is just a bullet in the corner. The card
-  // only comes back when they click it (or confirm the install).
-  if (watching && !open && !confirm) {
+  // comes back when they click it.
+  if (watching && !open) {
     return (
-      <div className="fixed bottom-6 left-6 z-[95]">
+      <div className="fixed bottom-24 right-6 z-[95]">
         <button
           type="button"
           data-testid="update-bullet"
           aria-label={`Update available: RiftWatch ${info.version}`}
-          title={`RiftWatch ${info.version} is ready to install`}
+          title={`RiftWatch ${info.version} · ${sizeLabel}`}
           onClick={() => setOpen(true)}
           className="relative flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface/90 text-accent shadow-2xl shadow-black/40 backdrop-blur-xl transition duration-300 hover:scale-110 hover:border-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
-          <svg
-            className="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" />
-          </svg>
+          {/* Refresh glyph: an update must never look like the download icon. */}
+          <RefreshCw className="h-5 w-5" aria-hidden />
           <span
             className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-accent ring-2 ring-surface"
             aria-hidden="true"
@@ -200,7 +203,7 @@ export default function UpdatePopup() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-6 left-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
+      className="pointer-events-none fixed bottom-24 right-6 z-[95] w-[min(22rem,calc(100vw-3rem))]"
       data-testid="update-card"
       role="dialog"
       aria-label="Update available"
@@ -208,74 +211,44 @@ export default function UpdatePopup() {
       <div className="pointer-events-auto rounded-2xl border border-border bg-surface/95 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl">
         <div className="flex items-start gap-3">
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" />
-            </svg>
+            <RefreshCw className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground">
-              {confirm ? "Install this update?" : "Update available"}
-            </p>
-            <p className="text-xs text-text-secondary">
-              {confirm
-                ? `RiftWatch ${info.version} will be installed and the app will restart.`
-                : `RiftWatch ${info.version} is ready to install`}
-            </p>
+            <p className="text-sm font-semibold text-foreground">Update available</p>
+            <p className="text-xs text-text-secondary">RiftWatch {info.version} is ready to install</p>
+            <p className="mt-1 text-xs font-medium text-accent">{sizeLabel}</p>
           </div>
         </div>
 
-        {!confirm && notes && (
+        {notes && (
           <pre className="mt-3 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-lg bg-background/60 p-2.5 text-[11px] leading-relaxed text-text-secondary">
             {notes}
           </pre>
         )}
 
         <div className="mt-3 flex justify-end gap-2">
-          {confirm ? (
-            <>
-              <button
-                type="button"
-                onClick={cancelInstall}
-                className="rounded-lg border border-border bg-surface-hover px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:text-foreground"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void installUpdate()}
-                className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
-              >
-                Download & install
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                // While something is playing "Later" only folds the card back
-                // into the corner icon — the offer stays within reach.
-                onClick={closeCard}
-                className="rounded-lg border border-border bg-surface-hover px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:text-foreground"
-              >
-                Later
-              </button>
-              <button
-                type="button"
-                onClick={requestInstall}
-                className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
-              >
-                Install
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            // While something is playing "Later" only folds the card back
+            // into the corner icon — the offer stays within reach.
+            onClick={closeCard}
+            className="rounded-lg border border-border bg-surface-hover px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:text-foreground"
+          >
+            Later
+          </button>
+          <button
+            type="button"
+            // One click: the size is already visible above. installUpdate saves
+            // any playing position and then starts the installer.
+            onClick={() => void installUpdate()}
+            className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+          >
+            Download & install
+          </button>
         </div>
-        {!confirm && (
-          // "Later" must not be a dead end — say where the update is still
-          // waiting for them.
-          <p className="mt-2 text-[11px] leading-relaxed text-text-muted">
-            You can install it any time from Settings → Software update.
-          </p>
-        )}
+        <p className="mt-2 text-[11px] leading-relaxed text-text-muted">
+          You can install it any time from Settings → Software update.
+        </p>
       </div>
     </div>
   );

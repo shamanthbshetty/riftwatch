@@ -137,12 +137,35 @@ describe("VideoPlayer", () => {
     expect(screen.queryByRole("button", { name: /play now/i })).not.toBeInTheDocument();
   });
 
+  it("asks for a download quality before saving", () => {
+    const onDownload = vi.fn();
+    render(<VideoPlayer src={MP4} onDownload={onDownload} />);
+
+    fireEvent.click(screen.getByLabelText("Download episode"));
+    expect(screen.getByRole("dialog", { name: "Download quality" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Auto / source default" }));
+    expect(onDownload).toHaveBeenCalledWith(null);
+  });
+
   it("hides the download button unless a download handler is given", () => {
     const { rerender } = render(<VideoPlayer src={MP4} />);
     expect(screen.queryByLabelText("Download episode")).not.toBeInTheDocument();
 
     rerender(<VideoPlayer src={MP4} onDownload={() => {}} />);
     expect(screen.getByLabelText("Download episode")).toBeInTheDocument();
+  });
+
+  it("says the episode is already downloaded and refuses to save it again", () => {
+    const onDownload = vi.fn();
+    render(<VideoPlayer src={MP4} onDownload={onDownload} downloadDone />);
+
+    const button = screen.getByLabelText("Already downloaded");
+    expect(button).toBeDisabled();
+    // The quality sheet never opens: there is nothing left to download.
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog", { name: "Download quality" })).not.toBeInTheDocument();
+    expect(onDownload).not.toHaveBeenCalled();
   });
 
   it("rewinds from the first seconds without freezing at exactly zero", () => {
@@ -214,6 +237,22 @@ describe("up-next countdown", () => {
     Object.defineProperty(video, "paused", { value: false, configurable: true });
     act(() => vi.advanceTimersByTime(5000));
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the up-next card while the playback settings are open", () => {
+    const { video } = setupCountdown();
+
+    // The card is showing near the end of the episode.
+    expect(screen.getByRole("button", { name: /play now/i })).toBeInTheDocument();
+
+    // Open settings — the card must step aside instead of covering the panel.
+    fireEvent.click(screen.getByLabelText("Settings"));
+    expect(screen.getByRole("dialog", { name: "Playback settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /play now/i })).not.toBeInTheDocument();
+
+    // Closing it brings the card back.
+    fireEvent.click(screen.getByLabelText("Close settings"));
+    expect(screen.getByRole("button", { name: /play now/i })).toBeInTheDocument();
   });
 
   it("advances only once when Play now is clicked twice", () => {

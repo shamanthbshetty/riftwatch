@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/lib/tauri-router";
 import { useRouteParam } from "@/lib/use-route-param";
@@ -21,6 +21,14 @@ import WatchlistStatusButton, { STATUS_LABELS } from "@/components/WatchlistStat
 import { posterUrl, canonicalMovieId } from "@/lib/movies";
 import { MOVIE_SOURCE_PREF_KEY, rememberSource, resolveSourceIndex, sourceLabel } from "@/components/watch/source-pref";
 import { backendMediaUrl } from "@/lib/api-base";
+import {
+  downloadToLibrary,
+  getDownloadsSnapshot,
+  isEpisodeDownloaded,
+  libraryFileUrl,
+  refreshDownloads,
+  subscribeDownloads,
+} from "@/lib/library";
 
 interface TVEpisode {
   episode_number: number;
@@ -70,6 +78,8 @@ export default function MovieWatchPage() {
   // `season=NaN` into the fetch and a 400 from the API.
   const season = Math.max(1, Math.floor(Number(searchParams.get("season") ?? "1")) || 1);
   const episode = Math.max(1, Math.floor(Number(searchParams.get("episode") ?? "1")) || 1);
+  const offlineId = searchParams.get("offline");
+  const [offlineSrc, setOfflineSrc] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   // Hide-watched: persisted opt-in filter for the TV episode list.
   const [hideWatched, setHideWatched] = useState(() => {
@@ -96,6 +106,24 @@ export default function MovieWatchPage() {
   const inWatchlist = movieWatchlist.some((i) => i.id === id);
   const wlStatus = movieWatchlist.find((i) => i.id === id)?.status ?? null;
   const { toast } = useToast();
+
+  // The offline library decides whether this movie/episode can be saved again.
+  const downloads = useSyncExternalStore(subscribeDownloads, getDownloadsSnapshot, getDownloadsSnapshot);
+  useEffect(() => {
+    void refreshDownloads();
+  }, []);
+  const alreadyDownloaded = useMemo(
+    () =>
+      isEpisodeDownloaded(
+        downloads,
+        type === "tv" ? "tv" : "movie",
+        id,
+        type === "tv" ? season : null,
+        type === "tv" ? episode : null,
+        null,
+      ),
+    [downloads, type, id, season, episode],
+  );
 
   // Every piece of request-scoped state is tagged with the request that produced
   // it and derived back out, so changing episode/season can't leave stale data on
@@ -298,10 +326,55 @@ export default function MovieWatchPage() {
   }, [atSeasonEnd, hasNextSeason, season, episode, goEp]);
 
   const currentSource = sources[selectedSource];
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!offlineId) return;
+    void (async () => {
+      await refreshDownloads();
+      const entry = getDownloadsSnapshot().items.find((item) => item.id === offlineId);
+      if (!entry) return;
+      const url = await libraryFileUrl(entry.path);
+      if (!cancelled) setOfflineSrc(url);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineId]);
+
+  const downloadCurrent = useCallback(
+    async (quality: string | null = null) => {
+      if (alreadyDownloaded) {
+        toast("Already downloaded");
+        return;
+      }
+      if (!currentSource?.streamUrl) return;
+      try {
+        await downloadToLibrary({
+          url: backendMediaUrl(currentSource.streamUrl),
+          kind: type === "tv" ? "tv" : "movie",
+          titleId: id,
+          title: title || id,
+          poster: poster || null,
+          season: type === "tv" ? season : null,
+          episode: type === "tv" ? episode : null,
+          episodeTitle: type === "tv" ? (episodes.find((e) => e.episode_number === episode)?.name ?? null) : null,
+          mode: null,
+          source: currentSource.displayName || currentSource.name,
+          quality,
+        });
+        toast("Saved to Library", "success");
+      } catch (error) {
+        toast(`Download failed: ${String(error)}`);
+      }
+    },
+    [alreadyDownloaded, currentSource, type, id, title, poster, season, episode, episodes, toast],
+  );
+
   // Key on the actual media URL: keying on the provider name kept the player
   // mounted across episode switches, so subtitle selection from the previous
   // episode survived into the next one un-applied.
-  const playerKey = `${currentSource?.source}-${currentSource?.streamUrl ?? currentSource?.embedUrl ?? ""}-${retryKey}`;
+  const playerKey = `${offlineSrc || currentSource?.source}-${offlineSrc || currentSource?.streamUrl || currentSource?.embedUrl || ""}-${retryKey}`;
 
   // Two fatal errors can land in the same tick (video onError + hls fatal) —
   // without the 300ms dedupe the failover would skip a source, same as the
@@ -371,16 +444,20 @@ export default function MovieWatchPage() {
           {error}
         </div>
       )}
-      {!loading && !error && currentSource?.streamUrl && !playerError && (
+      {(offlineSrc || (!loading && !error && currentSource?.streamUrl && !playerError)) && (
         <VideoPlayer
           key={playerKey}
-          src={backendMediaUrl(currentSource.streamUrl)}
-          subtitles={playerSubtitles}
-          onError={handlePlayerError}
+          src={offlineSrc || backendMediaUrl(currentSource!.streamUrl!)}
+          subtitles={offlineSrc ? [] : playerSubtitles}
+          onError={offlineSrc ? undefined : handlePlayerError}
           onEnded={type === "tv" && hasNext && autoPlay ? handleNextEpisode : undefined}
           onFirstPlay={markPlayed}
-          storageKey={`movie|${id}|${type}|${type === "tv" ? `${season}|${episode}` : "1"}`}
+          // A saved movie/show is a fresh copy: always start from the
+          // beginning instead of resuming the online stream's position.
+          storageKey={offlineSrc ? undefined : `movie|${id}|${type}|${type === "tv" ? `${season}|${episode}` : "1"}`}
           nextLabel={type === "tv" ? (atSeasonEnd ? `S${season + 1}E1` : `S${season}E${episode + 1}`) : undefined}
+          onDownload={offlineSrc ? undefined : (quality) => void downloadCurrent(quality)}
+          downloadDone={offlineSrc ? undefined : alreadyDownloaded}
         />
       )}
       {!loading && !error && currentSource?.embedUrl && !playerError && (

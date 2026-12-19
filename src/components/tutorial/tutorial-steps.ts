@@ -35,7 +35,7 @@ export const TUTORIAL_STEPS: Step[] = [
     placement: "bottom",
     title: "Make it yours",
     content:
-      "Themes, downloads, the current version and updates all live in Settings. Replay this tour from the ? button anytime.",
+      "Themes, downloads, storage paths, the current version and updates all live in Settings. Your offline titles live in Library. Replay this tour from the ? button anytime.",
     skipBeacon: true,
   },
 ];

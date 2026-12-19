@@ -68,8 +68,14 @@ Great if you are looking for an open-source alternative to paid anime streaming 
 - Rolling local backups (newest 5) plus manual Export/Import in Settings.
 - Remembers window size/position, with a **Reset window** button in Settings.
 - "Save offline" stores media in a `downloads` folder inside the app config directory:
-  direct MP4s as a single file, HLS streams as a local playlist plus its segments
-  (downloaded in Rust, no ffmpeg needed). Encrypted streams are not supported.
+  direct MP4s as a single file, HLS streams as one merged video plus a small
+  byte-range playlist index (downloaded in Rust, no ffmpeg needed). Encrypted
+  streams are not supported.
+- A **Library** page lists everything you saved, split into Anime / TV / Movies:
+  posters, episode counts, the episodes of each title, offline playback and removal.
+  Files live in dedicated `anime`, `movies` and `tv` folders, and the download
+  button in the player lets you pick the quality to save. Progress shows in a
+  small corner dock that disappears when the last file is done.
 
 ## Prerequisites
 

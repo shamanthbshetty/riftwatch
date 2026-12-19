@@ -1,6 +1,7 @@
 pub mod anime_api;
 pub mod episodes;
 pub mod generic_proxy;
+pub mod library_file;
 pub mod m3u8_proxy;
 pub mod movies_api;
 pub mod mp4_proxy;

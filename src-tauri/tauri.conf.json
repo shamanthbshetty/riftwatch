@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "RiftWatch",
-  "version": "1.1.22",
+  "version": "1.1.23",
   "identifier": "com.riftwatch.app",
   "build": {
     "frontendDist": "../out",
@@ -24,7 +24,13 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPCONFIG/downloads/**"
+        ]
+      }
     }
   },
   "bundle": {
@@ -42,6 +48,12 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
     }
   },
   "plugins": {

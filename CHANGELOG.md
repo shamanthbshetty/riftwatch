@@ -10,6 +10,50 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
+## [1.1.23] - 2026-12-19
+
+### New
+
+- **A Library for everything you downloaded**: anime, movies and TV now have their own page, split into **Anime / TV / Movies / All** tabs. Every downloaded title shows its poster, how many episodes are saved and how much space they take; open one and you get the list of downloaded episodes, each one playable offline or removable with a single click.
+- **Downloads land in dedicated folders**: the app keeps everything under its own `downloads` folder with separate `anime`, `movies` and `tv` directories plus a `posters` cache, and a `library.json` manifest that records every file. **Settings → Storage & Downloads** shows the exact paths, the item/episode/size totals, and can open or copy them.
+- **Download progress lives in the corner**: a percentage ring appears while files download; click it for per-title progress, or double-click to open the Library. It disappears when the last download finishes.
+- **Pick the quality before you save**: the download button in the player opens a quality sheet listing the levels the current stream actually offers (720p, 1080p, 3000k, …) plus "Auto / source default", so the saved file matches what you were watching.
+- **Updates show their size first**: the update card now states how large the download is before you click, and one click installs it — no second confirmation.
+
+### Fixed
+
+- **Switching Library tabs no longer feels like a reload**: moving between Anime, TV, Movies and All used to navigate the app, which blanked the grid for a moment ("Loading library…") and repainted every card. The tab now changes in place, and the artwork is already there when the new tab appears.
+- **The top tabs switch without refreshing the whole page**: Anime, Movies, Watchlist and Library used to reload the app (and flash the navigation bar) because the static build's route requests missed their RSC payloads. Navigation now resolves correctly so the bar stays put and the new page appears in place.
+- **Download progress only moves forward**: the percentage no longer jumps back and forth when a large segment arrives — it holds steady and keeps climbing until the file is done.
+- **The download indicator is a clean ring**: the wavy animation is gone; the corner dock now shows a circular progress arc with the number of downloads in the middle.
+- **The "Up next" card no longer covers playback settings**: opening the settings or download sheet makes the card step aside instead of floating over the panel you are using.
+- **The download dock stays quiet on hover**: no red outline or native tooltip pops up on the corner progress ring.
+- **The download dock shows progress, not a count**: the ring displays the percentage; click it to see every title still downloading with its own bar, and double-click to open the Library.
+- **Download size stays stable and honest**: progress measures the real stream after a few segments arrive, then freezes the estimate; it never reports a total smaller than the bytes already saved.
+- **The download size is never smaller than the file**: the size of a stream is only known once it has arrived, and the old estimate came from the first segment alone, so a longer episode showed "177 MB of 164 MB" and a percentage over 100. The total is now measured from the segments themselves and never drops below the bytes already on disk.
+- **An episode that is already saved says so**: the download button turns into a tick, the player reports "Already downloaded" and the episode is not downloaded a second time.
+- **Dragging a poster rail no longer opens the card**: the click a drag leaves behind is swallowed before it can navigate, including by the app's dynamic-route interceptor.
+- **Dragging the hero banner no longer opens the title**: the large carousel at the top of the page has its own drag handling, and a swipe across it used to open the "Watch now" link underneath. A plain click still works.
+- **The X button actually closes the details panel**: it used to fall back to showing the first title again, so the panel never really closed.
+- **A deleted download leaves the Library**: a title whose file was removed outside the app no longer sticks around as a card that opens an empty player.
+- **The app stops burning CPU while it sits idle**: the notification badge used to loop a shadow animation forever, which kept the browser painting frames around the clock even when nothing on screen changed. The glow now plays once when the count changes, and every animation is paused while the window is hidden. The app now watches the native window state too — WebView2 keeps a minimized window's page marked "visible", so this was the reason a hidden app kept painting frames and holding on to memory.
+- **HLS progress no longer jumps to 100% early**: the download begins without a guessed total, measures the actual bytes and duration after a few segments, then keeps a stable total as it continues.
+- **The Library shows what is already on disk**: the page loads the saved list when it opens, so episodes downloaded earlier are there instead of an empty shelf.
+- **Failed downloads are not silent**: the player says why a download stopped instead of leaving the dock spinning.
+- **Library posters always show**: artwork is copied into the library when a title is saved and served from there, and the original address is kept as a fallback, so a poster never turns into a blank tile.
+- **The download and update icons no longer look alike**: saving uses a "save to disk" arrow, the update prompt uses a refresh arrow.
+- **An episode that is already saved says so**: the download button becomes a disabled checkmark and prevents a duplicate download.
+- **The download indicator no longer sticks around**: a finished (or failed) download clears the dock instead of leaving an empty button in the corner.
+
+### Changed
+
+- **An episode is one file, not hundreds of pieces**: a saved HLS episode used to land as a folder full of `seg_00000.ts` chunks next to a playlist. The segments are now joined into a single video file (`EP13-dub.ts`) and the playlist is a small index that points at the parts of it. The folder now holds the video you can open in any player plus one tiny `.m3u8` file.
+- **Download folders are named after the title**: they used to carry the database id as well (`Fairy Tail [adh14322DHH4*&!@#]`). The folder is now simply `Fairy Tail`; two different titles with the same name are kept apart with a ` (2)` suffix instead of overwriting each other.
+- **The storage settings show one folder**: everything you download lives in a single folder (`…\com.riftwatch.app\downloads`), so the settings no longer list the anime, movies and TV sub folders separately - one path to open, one path to copy.
+- **RiftWatch uses far less memory**: only the spotlight image you are looking at stays in memory instead of all seven at once, and a window that has been left in the background hands its pages back to Windows instead of holding on to them for hours.
+- **The movie detail recommendations fit the rest of the page**: “More Like This” now uses the shared section header, page gutters, and consistent movie cards and rail.
+- **The background update check stays quiet**: a failed check during startup no longer throws a red error card at you; only an explicit "Check now" in Settings reports a problem.
+
 ## [1.1.22] - 2026-12-15
 
 ### Fixed
@@ -413,4 +457,5 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.21...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.23...HEAD
+[1.1.23]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.22...v1.1.23

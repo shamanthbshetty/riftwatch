@@ -1,3 +1,5 @@
+pub mod downloads;
+
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::http::{header, Response, StatusCode};
@@ -54,7 +56,7 @@ fn get_exact_asset<R: tauri::Runtime>(
     index: Option<&tauri::Asset>,
 ) -> Option<tauri::Asset> {
     resolver.get(candidate.to_string()).filter(|asset| {
-        candidate == "index.html" || index.map_or(true, |i| i.bytes != asset.bytes)
+        candidate == "index.html" || index.is_none_or(|i| i.bytes != asset.bytes)
     })
 }
 
@@ -94,14 +96,26 @@ fn resolve_asset(app: &AppHandle, request_path: &str) -> Option<tauri::Asset> {
 /// dynamic placeholders do not, so the router falls back to a full page load
 /// (which `resolve_asset` can serve). The index fallback must be filtered here
 /// too, otherwise an RSC request would receive HTML instead of a 404.
-fn resolve_rsc_asset(app: &AppHandle, request_path: &str) -> Option<tauri::Asset> {
-    let resolver = app.asset_resolver();
+/// Candidate asset paths for an RSC request.
+///
+/// In `output: export` mode Next appends `.txt` to the pathname itself before
+/// fetching a payload (it cannot rely on headers), while also sending the
+/// `RSC: 1` header. So the path may arrive bare (`/watchlist`) or already
+/// suffixed (`/watchlist.txt`); both must resolve to `watchlist.txt`.
+pub fn rsc_candidates(request_path: &str) -> Vec<String> {
     let path = request_path.trim_start_matches('/').trim_end_matches('/');
-    let candidates = if path.is_empty() {
+    if path.is_empty() || path == "index.txt" {
         vec!["index.txt".to_string()]
+    } else if let Some(stem) = path.strip_suffix(".txt") {
+        vec![format!("{stem}.txt")]
     } else {
         vec![format!("{path}.txt"), format!("{path}/index.txt")]
-    };
+    }
+}
+
+fn resolve_rsc_asset(app: &AppHandle, request_path: &str) -> Option<tauri::Asset> {
+    let resolver = app.asset_resolver();
+    let candidates = rsc_candidates(request_path);
     let index = resolver.get("index.html".to_string());
     candidates
         .into_iter()
@@ -207,6 +221,12 @@ fn spawn_backend(app: &AppHandle) -> Result<CommandChild, Box<dyn std::error::Er
 
     command = command.env("PORT", "0").env("RIFTWATCH_BIND", "127.0.0.1");
 
+    // The sidecar serves the offline library over HTTP: the webview cannot
+    // read those files with the byte ranges the player needs.
+    if let Ok(root) = downloads::downloads_root(app) {
+        command = command.env("RIFTWATCH_DOWNLOADS_DIR", root.to_string_lossy().to_string());
+    }
+
     let (mut rx, child) = command.spawn()?;
 
     let handle = app.clone();
@@ -216,13 +236,11 @@ fn spawn_backend(app: &AppHandle) -> Result<CommandChild, Box<dyn std::error::Er
             match event {
                 CommandEvent::Stdout(bytes) => {
                     let line = String::from_utf8_lossy(&bytes);
-                    if let Some(port) = line.trim().strip_prefix("RIFTWATCH_PORT=") {
-                        if let Ok(port) = port.parse::<u16>() {
-                            if let Some(state) = handle.try_state::<BackendPort>() {
+                    if let Some(port) = line.trim().strip_prefix("RIFTWATCH_PORT=")
+                        && let Ok(port) = port.parse::<u16>()
+                            && let Some(state) = handle.try_state::<BackendPort>() {
                                 *state.0.lock().unwrap() = Some(port);
                             }
-                        }
-                    }
                 }
                 CommandEvent::Terminated(_) => break,
                 _ => {}
@@ -234,11 +252,10 @@ fn spawn_backend(app: &AppHandle) -> Result<CommandChild, Box<dyn std::error::Er
 }
 
 fn kill_backend(app: &AppHandle) {
-    if let Some(state) = app.try_state::<BackendChild>() {
-        if let Some(child) = state.0.lock().unwrap().take() {
+    if let Some(state) = app.try_state::<BackendChild>()
+        && let Some(child) = state.0.lock().unwrap().take() {
             let _ = child.kill();
         }
-    }
 }
 
 #[tauri::command]
@@ -274,11 +291,38 @@ async fn check_update(
         *pending.0.lock().unwrap() = None;
         return Ok(None);
     };
+    // The feed carries the installer size per platform. Tauri's Update object
+    // keeps the raw feed JSON, so read the entry whose URL matches the update
+    // we are offering — no second network request is needed.
+    let size = update
+        .raw_json
+        .get("platforms")
+        .and_then(|platforms| platforms.as_object())
+        .and_then(|platforms| {
+            platforms
+                .values()
+                .find(|entry| {
+                    entry
+                        .get("url")
+                        .and_then(|u| u.as_str())
+                        .is_some_and(|u| u == update.download_url.as_str())
+                })
+                .or_else(|| {
+                    let wanted = update.target.replace('-', "_");
+                    platforms
+                        .iter()
+                        .find(|(key, _)| key.replace('-', "_").contains(&wanted))
+                        .map(|(_, value)| value)
+                })
+        })
+        .and_then(|entry| entry.get("size"))
+        .and_then(|size| size.as_u64());
     let payload = serde_json::json!({
         "version": update.version,
         "currentVersion": update.current_version,
         "notes": update.body,
         "date": update.date.map(|d| d.to_string()),
+        "size": size,
     });
     // Remember it so `install_update` installs exactly what we just showed.
     *pending.0.lock().unwrap() = Some(update);
@@ -345,11 +389,10 @@ async fn install_update(
         .await;
     if let Err(err) = result {
         // Keep the app usable if the install fails.
-        if let Ok(child) = spawn_backend(&app) {
-            if let Some(state) = app.try_state::<BackendChild>() {
+        if let Ok(child) = spawn_backend(&app)
+            && let Some(state) = app.try_state::<BackendChild>() {
                 *state.0.lock().unwrap() = Some(child);
             }
-        }
         return Err(err.to_string());
     }
     Ok(())
@@ -457,11 +500,10 @@ fn save_window_state(app: &AppHandle) {
         width: size.width as f64 / scale,
         height: size.height as f64 / scale,
     };
-    if let Ok(bytes) = serde_json::to_vec(&saved) {
-        if let Ok(path) = window_state_path(app) {
+    if let Ok(bytes) = serde_json::to_vec(&saved)
+        && let Ok(path) = window_state_path(app) {
             let _ = std::fs::write(path, bytes);
         }
-    }
 }
 
 fn safe_download_name(filename: &str) -> String {
@@ -720,6 +762,84 @@ fn set_app_user_model_id(id: &str) {
     unsafe { SetCurrentProcessExplicitAppUserModelID(wide.as_ptr()); }
 }
 
+/// Hand the unused pages of the WebView2 processes back to Windows.
+///
+/// Chromium keeps a lot of memory resident even when the app has been open for
+/// hours: the GPU process alone can sit on a hundred megabytes of textures and
+/// caches that nothing is using. Trimming the working set moves those pages
+/// out of physical RAM - they stay in the process, so nothing is lost, and the
+/// OS faults them back in when the user interacts with the app again.
+#[cfg(target_os = "windows")]
+fn trim_webview_working_sets() {
+    use std::collections::HashSet;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::ProcessStatus::EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA,
+    };
+
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut processes: Vec<(u32, u32)> = Vec::new();
+        if Process32FirstW(snapshot, &mut entry) != 0 {
+            loop {
+                processes.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snapshot);
+
+        // The WebView2 browser process is our own child; the renderer, the GPU
+        // process and the utility processes are its children.
+        let own = std::process::id();
+        let mut targets: HashSet<u32> = HashSet::new();
+        for (pid, parent) in &processes {
+            if *parent == own {
+                targets.insert(*pid);
+            }
+        }
+        let roots: Vec<u32> = targets.iter().copied().collect();
+        for (pid, parent) in &processes {
+            if roots.contains(parent) {
+                targets.insert(*pid);
+            }
+        }
+
+        for pid in targets {
+            let handle = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, 0, pid);
+            if !handle.is_null() {
+                EmptyWorkingSet(handle);
+                CloseHandle(handle);
+            }
+        }
+    }
+}
+
+/// Other platforms have no equivalent knob, so this is a no-op there.
+#[cfg(not(target_os = "windows"))]
+fn trim_webview_working_sets() {}
+
+/// Release the webview's idle memory back to the operating system.
+///
+/// The frontend calls this when the app has been sitting in the background:
+/// nothing is lost, but the machine gets the pages back instead of the app
+/// holding on to them for hours.
+#[tauri::command]
+fn trim_memory() {
+    trim_webview_working_sets();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -740,10 +860,18 @@ pub fn run() {
             install_update,
             save_auto_backup,
             reset_window,
+            trim_memory,
             open_external,
             download_offline,
             download_hls,
-            pick_save_location
+            pick_save_location,
+            downloads::download_to_library,
+            downloads::list_downloads,
+            downloads::open_downloads_folder,
+            downloads::remove_download,
+            downloads::clear_downloads,
+            downloads::import_legacy_downloads,
+            downloads::download_paths
         ])
         .setup(|app| {
             #[cfg(target_os = "windows")]

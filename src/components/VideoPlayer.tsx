@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { VolumeX } from "lucide-react";
+import { ArrowDownToLine, Check, VolumeX, X } from "lucide-react";
 
 import { getPlayerPrefs, setPlayerPrefs } from "@/lib/player-prefs";
 import { useResumePref } from "@/lib/useWatchlists";
@@ -35,6 +35,7 @@ export default function VideoPlayer({
   onNearEnd,
   onPrevious,
   onDownload,
+  downloadDone,
   nextTitle,
   autoAdvance = false,
 }: VideoPlayerProps) {
@@ -136,6 +137,7 @@ export default function VideoPlayer({
   const [scrub, setScrub] = useState<number | null>(null); // 0..1 while dragging
   const [mutedByAutoplay, setMutedByAutoplay] = useState(false);
   const [showError, setShowError] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
 
   const menuOpenRef = useRef(menuOpen);
   const scrubRef = useRef(false);
@@ -467,7 +469,10 @@ export default function VideoPlayer({
   // was fourteen. Cap the window so the offer always appears near the end.
   const nearEndWindow = Math.min(45, durationSafe * 0.08);
   const nearEnd = durationSafe > 0 && durationSafe - currentTime <= nearEndWindow;
-  const showUpNext = !!onNext && nearEnd && !upNextDismissed;
+  // The card sits in the same corner as the settings/download sheets. While
+  // one of those is open the card must get out of the way, not cover the panel
+  // the user is actively using.
+  const showUpNext = !!onNext && nearEnd && !upNextDismissed && !menuOpen && !downloadMenuOpen;
   const autoNext = !!onEnded && autoAdvance;
 
   const playNext = () => {
@@ -644,6 +649,69 @@ export default function VideoPlayer({
         />
       )}
 
+      {/* Download quality sheet: the download button never starts a blind
+          download. HLS levels come from the active player, so the saved file
+          matches what the user actually chose to watch. */}
+      {downloadMenuOpen && (
+        <div
+          className="absolute inset-0 z-30 flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-label="Download quality"
+          onClick={(e) => {
+            // Clicking the backdrop dismisses the sheet; clicks on the panel
+            // itself must not bubble into a close.
+            if (e.target === e.currentTarget) setDownloadMenuOpen(false);
+          }}
+        >
+          <div className="w-full max-w-sm animate-menu-in rounded-2xl border border-white/15 bg-black/95 p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ArrowDownToLine className="h-4 w-4 text-red-400" aria-hidden />
+                <h2 className="text-sm font-semibold text-white">Download quality</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDownloadMenuOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-white/50 transition hover:bg-white/10 hover:text-white"
+                aria-label="Close download quality"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-white/50">
+              Pick the version to save to your Library. Higher quality uses more storage.
+            </p>
+            <div className="mt-3 max-h-52 space-y-1 overflow-y-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  onDownload?.(null);
+                  setDownloadMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white/90 transition hover:bg-white/10"
+              >
+                <span>Auto / source default</span>
+                <Check className="h-3.5 w-3.5 text-red-400" aria-hidden />
+              </button>
+              {levels.map((level) => (
+                <button
+                  key={level.index}
+                  type="button"
+                  onClick={() => {
+                    onDownload?.(level.label);
+                    setDownloadMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white/90 transition hover:bg-white/10"
+                >
+                  <span>{level.label}</span>
+                  {level.index === activeLevel && <span className="text-[10px] text-white/45">Watching</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* up-next card — appears for the last 8%, never covers the controls */}
       {showUpNext && (
         <UpNextCard
@@ -687,7 +755,8 @@ export default function VideoPlayer({
         setMenuOpen={setMenuOpen}
         pipAvailable={pipAvailable}
         togglePip={togglePip}
-        onDownload={onDownload}
+        onDownload={onDownload && !downloadDone ? () => setDownloadMenuOpen(true) : undefined}
+        downloadDone={downloadDone}
         isFullscreen={isFullscreen}
         toggleFullscreen={toggleFullscreen}
         skipIntro={skipIntro}

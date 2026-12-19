@@ -1,4 +1,4 @@
-﻿export interface SearchResult {
+export interface SearchResult {
   _id: string;
   name: string;
   englishName?: string;

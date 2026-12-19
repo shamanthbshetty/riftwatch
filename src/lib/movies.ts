@@ -1,4 +1,4 @@
-﻿import { backendMediaUrl } from "./api-base";
+import { backendMediaUrl } from "./api-base";
 
 export interface MovieResult {
   /**

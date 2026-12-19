@@ -207,6 +207,7 @@ export function refreshStore() {
     "notifications",
     "movie-notifications",
     "theme",
+    "title-lang",
   );
 }
 
@@ -232,6 +233,7 @@ export function exportData(): string {
       epCache: getEpCache(),
       tvEpCache: getTVEpCache(),
       theme: getTheme(),
+      titleLang: getTitleLang(),
     },
     null,
     2,
@@ -314,6 +316,14 @@ export function importData(json: string): { ok: boolean; error?: string } {
         return { ok: false, error: 'Invalid "theme" section' };
       }
       setTheme(theme);
+    }
+    // Title language is a preference, so it must survive export/import too.
+    const titleLang = data.titleLang;
+    if (titleLang !== undefined && titleLang !== null) {
+      if (titleLang !== "en" && titleLang !== "jp") {
+        return { ok: false, error: 'Invalid "titleLang" section' };
+      }
+      setTitleLang(titleLang);
     }
 
     // Snapshots are cached — without this every mounted view keeps rendering

@@ -99,6 +99,8 @@ async fn main() {
             get(routes::subtitle_proxy::handler),
         )
         .route("/api/proxy", get(routes::generic_proxy::handler))
+        // Offline library files, with the Range support the player needs.
+        .route("/api/library/file", get(routes::library_file::handler))
         .route("/api/episodes", get(routes::episodes::handler))
         // Movie/TV JSON API (was Next.js route handlers)
         .route("/api/movies/details", get(routes::movies_api::details))
@@ -164,6 +166,9 @@ async fn main() {
     let addr = SocketAddr::new(bind, port);
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     let bound = listener.local_addr().unwrap();
+    // The local playlists point at their files with absolute URLs, so the
+    // sidecar needs to know the port it ended up on.
+    routes::library_file::set_port(bound.port());
     tracing::info!("riftwatch-backend listening on {}", bound);
     // Machine-readable line for the Tauri sidecar supervisor. PORT=0 lets the
     // OS pick a free port; the desktop app reads this to build its API base URL.

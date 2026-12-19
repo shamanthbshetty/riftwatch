@@ -508,4 +508,21 @@ describe("theme and title language", () => {
     localStorage.setItem("title-lang", "fr");
     expect(getTitleLang()).toBe("en");
   });
+
+  it("includes and restores the title language in a backup", () => {
+    localStorage.clear();
+    setTitleLang("jp");
+    const backup = exportData();
+    expect(JSON.parse(backup).titleLang).toBe("jp");
+    localStorage.clear();
+    expect(importData(backup).ok).toBe(true);
+    expect(getTitleLang()).toBe("jp");
+  });
+
+  it("rejects an invalid title language in a backup", () => {
+    expect(importData(JSON.stringify({ version: 1, titleLang: "fr" }))).toEqual({
+      ok: false,
+      error: 'Invalid "titleLang" section',
+    });
+  });
 });

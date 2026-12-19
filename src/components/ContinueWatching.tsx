@@ -24,7 +24,7 @@ function ContinueCard({ item, onRemove }: { item: HistoryItem; onRemove: (id: st
       <Link
         href={`/watch/${item.id}?ep=${targetEp}&mode=${targetMode}${item.title ? `&title=${encodeURIComponent(item.title)}` : ""}`}
         className="block"
-        title={titleLang === "jp" ? item.title : item.englishName || item.title}
+        title={titleLang === "jp" ? item.title || item.englishName : item.englishName || item.title}
       >
         <div className="card-hover relative aspect-[3/4] overflow-hidden rounded-surface bg-surface">
           {item.thumbnail ? (
@@ -57,7 +57,7 @@ function ContinueCard({ item, onRemove }: { item: HistoryItem; onRemove: (id: st
         </div>
       </Link>
       <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-foreground/90">
-        {titleLang === "jp" ? item.title : item.englishName || item.title}
+        {titleLang === "jp" ? item.title || item.englishName : item.englishName || item.title}
       </p>
       <button
         onClick={(e) => {
