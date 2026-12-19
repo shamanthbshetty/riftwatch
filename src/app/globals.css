@@ -56,6 +56,13 @@
   --radius-chip: 999px;
 }
 
+/* Reserve the scrollbar track at all times. Without this, pages that fit
+   without scrolling make the viewport 10px wider, and anything centred with
+   `left: 50%` (the floating nav) jumps sideways when you switch tabs. */
+html {
+  scrollbar-gutter: stable;
+}
+
 /* Layout metrics — derived from the floating nav so pages stop drifting. */
 :root {
   --nav-h: 76px;

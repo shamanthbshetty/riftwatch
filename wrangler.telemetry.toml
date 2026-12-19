@@ -1,0 +1,8 @@
+name = "riftwatch-telemetry"
+main = "tools/cloudflare-telemetry-worker.js"
+compatibility_date = "2026-12-19"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "riftwatch-telemetry"
+database_id = "d2e2706c-7ca9-4ac5-b857-f5fb3cc97daf"

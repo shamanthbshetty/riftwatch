@@ -20,7 +20,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:rust": "cargo test --manifest-path rust-backend/Cargo.toml"
+    "test:rust": "cargo test --manifest-path rust-backend/Cargo.toml",
+    "test:telemetry": "node --test tools/telemetry-server.test.mjs",
+    "telemetry": "node tools/telemetry-server.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
