@@ -337,7 +337,7 @@ export default function MovieDetailPage() {
       {/* More Like This */}
       {recs.length > 0 && (
         <section className="rw-detail-in pb-14 pt-10">
-          <div className="mx-auto w-full page-gutter">
+          <div className="mx-auto w-full max-w-7xl page-gutter">
             <SectionHeader title="More Like This" note={`Because you watched ${title}`} />
             <Rail itemCount={recs.length}>
               {recs.map((m) => (

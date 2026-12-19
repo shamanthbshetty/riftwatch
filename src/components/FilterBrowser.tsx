@@ -214,6 +214,7 @@ function Dropdown({
   multiple = false,
   search = false,
   width = "w-44",
+  defaultValue = "",
 }: {
   label: string;
   options: Option[];
@@ -222,6 +223,8 @@ function Dropdown({
   multiple?: boolean;
   search?: boolean;
   width?: string;
+  /** The built-in value: it must not look like an active filter. */
+  defaultValue?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
@@ -251,7 +254,7 @@ function Dropdown({
           setFilter("");
         }}
         className={`w-full flex items-center justify-between gap-2 rounded-md bg-surface border px-3 py-2.5 text-xs font-medium transition-colors ${
-          current.length && !(current.length === 1 && !current[0])
+          current.some((v) => v && v !== defaultValue)
             ? "border-accent/60 text-foreground"
             : "border-border text-text-muted hover:border-accent/40"
         }`}
@@ -620,6 +623,7 @@ export default function FilterBrowser() {
             ]}
             width="w-36"
             value={titleLang}
+            defaultValue="en"
             onChange={(v) => setTitleLang(v as "en" | "jp")}
           />
           <Dropdown
@@ -642,6 +646,7 @@ export default function FilterBrowser() {
             options={SORTS}
             width="w-32"
             value={draft.sort}
+            defaultValue="POPULARITY_DESC"
             onChange={(v) => setDraft((d) => ({ ...d, sort: v as string }))}
           />
           <Dropdown
@@ -652,6 +657,7 @@ export default function FilterBrowser() {
             ]}
             width="w-36"
             value={draft.excludeList ? "1" : "0"}
+            defaultValue="0"
             onChange={(v) => setDraft((d) => ({ ...d, excludeList: v === "1" }))}
           />
           <button
