@@ -10,6 +10,14 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
+## [1.2.1] - 2026-12-20
+
+### Fixed
+
+- **The updater feed lists all platforms again**: v1.2.0 asset names are corrected and `latest.json` contains Windows, macOS and Linux installer entries.
+- **Telemetry is configured in published builds**: release CI now supplies the public Cloudflare telemetry URL, so Settings no longer says no endpoint is configured.
+- **Storage settings are cleaner**: the redundant “Copy downloads path” button is gone, and the remaining Open button glows on hover like Import.
+
 ## [1.2.0] - 2026-12-20
 
 ### New
@@ -470,6 +478,7 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.0...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.23...v1.2.0
 [1.1.23]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.22...v1.1.23

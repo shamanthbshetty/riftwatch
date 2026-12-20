@@ -1,3 +1,11 @@
+## What's new in 1.2.1
+
+### Fixed
+
+- **The updater works for all platforms again** after correcting the v1.2.0 asset names and `latest.json` platforms.
+- **Telemetry is active in published builds** so Privacy no longer reports a missing endpoint.
+- **Storage settings are cleaner**: “Copy downloads path” is removed and the Open button now glows on hover like Import.
+
 ## What's new in 1.2.0
 
 ### New

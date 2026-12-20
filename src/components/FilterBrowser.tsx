@@ -716,22 +716,30 @@ export default function FilterBrowser() {
       )}
       {items !== null && visible.length > 0 && (
         <>
-          <div
-            className={`grid gap-4 ${columns === 2 ? "grid-cols-2 md:grid-cols-3" : columns === 3 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"}`}
-          >
+          {/* Flex instead of a fixed grid: the last row grows to fill the
+              available width instead of leaving empty slots. */}
+          <div className="flex flex-wrap gap-4">
             {visible.slice(0, 100).map((s, i) => (
-              <AnimeCard
+              <div
                 key={s._id}
-                id={s._id}
-                title={s.name}
-                englishName={s.englishName}
-                romajiName={s.romajiName}
-                thumbnail={s.thumbnail}
-                score={s.score ?? null}
-                status={s.status}
-                rank={i + 1}
-                meta={[s.format ?? "", s.year ? String(s.year) : ""].filter(Boolean)}
-              />
+                className="flex-grow"
+                style={{
+                  flexBasis: `calc((100% - ${(columns - 1) * 16}px) / ${columns})`,
+                  minWidth: columns === 4 ? 150 : columns === 3 ? 200 : 260,
+                }}
+              >
+                <AnimeCard
+                  id={s._id}
+                  title={s.name}
+                  englishName={s.englishName}
+                  romajiName={s.romajiName}
+                  thumbnail={s.thumbnail}
+                  score={s.score ?? null}
+                  status={s.status}
+                  rank={i + 1}
+                  meta={[s.format ?? "", s.year ? String(s.year) : ""].filter(Boolean)}
+                />
+              </div>
             ))}
           </div>
           <Pagination

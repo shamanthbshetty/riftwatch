@@ -29,7 +29,6 @@ const SERVER_MANIFEST = { version: 1, items: [] };
 
 function StorageSection() {
   const manifest = useSyncExternalStore(subscribeDownloads, getDownloadsSnapshot, () => SERVER_MANIFEST);
-  const { toast } = useToast();
   const [root, setRoot] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,14 +41,6 @@ function StorageSection() {
   }, []);
 
   const size = manifest.items.reduce((sum, item) => sum + item.size, 0);
-
-  function copyRoot() {
-    if (!root) return;
-    navigator.clipboard?.writeText(root).then(
-      () => toast("Downloads path copied", "success"),
-      () => toast("Couldn't copy path"),
-    );
-  }
 
   return (
     <section className="space-y-3">
@@ -95,21 +86,11 @@ function StorageSection() {
               type="button"
               disabled={!root}
               onClick={() => void openDownloadsFolder()}
-              className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
+              className="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-text-muted transition-all duration-200 hover:border-accent/50 hover:bg-surface-hover hover:text-foreground hover:shadow-[0_0_18px_-6px_rgba(225,29,72,0.7)] disabled:opacity-50"
             >
               Open
             </button>
           </div>
-        </div>
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={!root}
-            onClick={copyRoot}
-            className="rounded-lg border border-border px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
-          >
-            Copy downloads path
-          </button>
         </div>
       </div>
     </section>
@@ -475,7 +456,7 @@ export default function SettingsPage() {
               // once the user comes looking for it.
               onClick={() => void checkForUpdate({ manual: true })}
               disabled={!isTauriApp() || updateStatus.kind === "checking" || updateStatus.kind === "installing"}
-              className="rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
+              className="rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-all duration-200 hover:border-accent/50 hover:text-foreground hover:shadow-[0_0_18px_-6px_rgba(225,29,72,0.7)] disabled:opacity-50"
             >
               Check now
             </button>
@@ -515,7 +496,7 @@ export default function SettingsPage() {
               type="button"
               onClick={() => void copyLogPath()}
               disabled={!logPath}
-              className="shrink-0 rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-foreground disabled:opacity-50"
+              className="shrink-0 rounded-lg border border-border bg-surface-hover px-3 py-2 text-xs font-medium text-text-muted transition-all duration-200 hover:border-accent/50 hover:text-foreground hover:shadow-[0_0_18px_-6px_rgba(225,29,72,0.7)] disabled:opacity-50"
             >
               Copy path
             </button>
