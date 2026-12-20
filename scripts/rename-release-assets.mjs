@@ -134,8 +134,10 @@ export async function uploadBinary(releaseId, filePath, name) {
 function linearVersion(oldTag) {
   const v = oldTag.replace(/^v/, "");
   const parts = v.split(".").map(Number);
-  if (parts[1] === 2) return `1.0.${parts[2]}`;
-  if (parts[1] === 3) return `1.1.${parts[2]}`;
+  // Modern releases use their real version directly. Only old 0.2.x and 0.3.x
+  // tags need the historical linearization to 1.0.x / 1.1.x.
+  if (parts[0] === 0 && parts[1] === 2) return `1.0.${parts[2]}`;
+  if (parts[0] === 0 && parts[1] === 3) return `1.1.${parts[2]}`;
   return v;
 }
 
