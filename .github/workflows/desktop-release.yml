@@ -14,6 +14,12 @@ on:
 permissions:
   contents: write
 
+# The desktop app is compiled in CI, where the gitignored .env.local is absent.
+# Public, non-secret build values must be declared here or the app thinks no
+# telemetry endpoint is configured.
+env:
+  NEXT_PUBLIC_TELEMETRY_URL: https://riftwatch-telemetry.riftwatch.workers.dev/telemetry
+
 jobs:
   create-release:
     name: Create draft release

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NEXT_PUBLIC_TELEMETRY_URL: https://riftwatch-telemetry.riftwatch.workers.dev/telemetry
+
 jobs:
   frontend:
     name: Desktop frontend
