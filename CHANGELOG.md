@@ -10,11 +10,11 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-20
 
 ### New
 
-- **Optional anonymous telemetry**: event names and counts only — never titles, history or file paths. It is on by default and can be turned off in **Settings → Privacy**. No data leaves the device until a telemetry endpoint is configured at build time (`NEXT_PUBLIC_TELEMETRY_URL`).
+- **Optional anonymous telemetry with unique install counts**: each installation gets a random anonymous ID, and Cloudflare records unique Windows/macOS/Linux installs plus launch and download events. Titles, watch history, file paths and names are never included. The toggle is in **Settings → Privacy**.
 
 ### Fixed
 
@@ -63,6 +63,7 @@ updater feed (`latest.json`) and this file never drift apart.
 - **Download folders are named after the title**: they used to carry the database id as well (`Fairy Tail [adh14322DHH4*&!@#]`). The folder is now simply `Fairy Tail`; two different titles with the same name are kept apart with a ` (2)` suffix instead of overwriting each other.
 - **The storage settings show one folder**: everything you download lives in a single folder (`…\com.riftwatch.app\downloads`), so the settings no longer list the anime, movies and TV sub folders separately - one path to open, one path to copy.
 - **RiftWatch uses far less memory**: only the spotlight image you are looking at stays in memory instead of all seven at once, and a window that has been left in the background hands its pages back to Windows instead of holding on to them for hours.
+- **The top navigation no longer jumps**: switching between Anime, Movies, Watchlist and Library keeps the same fixed position instead of snapping sideways when a page gains or loses the scrollbar.
 - **The movie detail recommendations fit the rest of the page**: “More Like This” now uses the shared section header, page gutters, and consistent movie cards and rail.
 - **The background update check stays quiet**: a failed check during startup no longer throws a red error card at you; only an explicit "Check now" in Settings reports a problem.
 
@@ -469,5 +470,6 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.23...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.23...v1.2.0
 [1.1.23]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.22...v1.1.23

@@ -91,7 +91,7 @@ export function track(event: string, props: TelemetryEvent["props"] = {}): void 
       ...props,
       installId: getInstallId(),
       platform: getPlatform(),
-      appVersion: (typeof navigator !== "undefined" && navigator.userAgent.includes("RiftWatch")) ? "desktop" : "web",
+      appVersion: typeof navigator !== "undefined" && navigator.userAgent.includes("RiftWatch") ? "desktop" : "web",
     },
   };
   try {
