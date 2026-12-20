@@ -11,8 +11,35 @@
 // No titles, watch history, file paths or error text ever leave the device.
 
 const ENABLED_KEY = "riftwatch:telemetry-enabled";
+const INSTALL_ID_KEY = "riftwatch:anonymous-install-id";
 const ENDPOINT = (process.env.NEXT_PUBLIC_TELEMETRY_URL ?? "").trim();
 const listeners = new Set<() => void>();
+
+function getInstallId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const saved = window.localStorage.getItem(INSTALL_ID_KEY);
+    if (saved) return saved;
+    const bytes = new Uint8Array(16);
+    if (window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    const id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    window.localStorage.setItem(INSTALL_ID_KEY, id);
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+function getPlatform(): string {
+  if (typeof navigator === "undefined") return "unknown";
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("android")) return "android";
+  if (ua.includes("iphone") || ua.includes("ipad") || ua.includes("mac os")) return "mac";
+  if (ua.includes("linux")) return "linux";
+  if (ua.includes("win")) return "windows";
+  return "other";
+}
 
 export interface TelemetryEvent {
   event: string;
@@ -57,7 +84,16 @@ export function getTelemetrySnapshot(): boolean {
 /** Record an anonymous event. A no-op without an endpoint or when turned off. */
 export function track(event: string, props: TelemetryEvent["props"] = {}): void {
   if (!ENDPOINT || !isTelemetryEnabled()) return;
-  const payload: TelemetryEvent = { event, ts: Date.now(), props };
+  const payload: TelemetryEvent = {
+    event,
+    ts: Date.now(),
+    props: {
+      ...props,
+      installId: getInstallId(),
+      platform: getPlatform(),
+      appVersion: (typeof navigator !== "undefined" && navigator.userAgent.includes("RiftWatch")) ? "desktop" : "web",
+    },
+  };
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);

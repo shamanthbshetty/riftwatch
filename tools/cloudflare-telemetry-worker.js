@@ -47,11 +47,25 @@ const worker = {
         }
       }
 
+      const installId = typeof props.installId === "string" ? props.installId : "unknown";
+      const platform = typeof props.platform === "string" ? props.platform : "unknown";
       await env.DB.prepare(
-        "INSERT INTO telemetry_events (event, ts, props) VALUES (?, ?, ?)",
+        "INSERT INTO telemetry_events (event, ts, props, install_id, platform) VALUES (?, ?, ?, ?, ?)",
       )
-        .bind(event, ts, JSON.stringify(props))
+        .bind(event, ts, JSON.stringify(props), installId, platform)
         .run();
+
+      if (installId !== "unknown") {
+        await env.DB.prepare(`
+          INSERT INTO telemetry_installs (install_id, platform, first_seen, last_seen)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(install_id) DO UPDATE SET
+            platform = excluded.platform,
+            last_seen = MAX(last_seen, excluded.last_seen)
+        `)
+          .bind(installId, platform, ts, ts)
+          .run();
+      }
 
       return new Response(null, {
         status: 204,
@@ -66,12 +80,20 @@ const worker = {
       const total = await env.DB.prepare(
         "SELECT COUNT(*) AS count, MAX(ts) AS last_seen FROM telemetry_events",
       ).first();
+      const installs = await env.DB.prepare(
+        "SELECT COUNT(*) AS count, MAX(last_seen) AS last_seen FROM telemetry_installs",
+      ).first();
+      const platforms = await env.DB.prepare(
+        "SELECT platform, COUNT(*) AS count FROM telemetry_installs GROUP BY platform ORDER BY count DESC",
+      ).all();
 
       return new Response(
         JSON.stringify(
           {
             total: total?.count ?? 0,
+            uniqueInstalls: installs?.count ?? 0,
             byEvent: Object.fromEntries((result.results ?? []).map((row) => [row.event, row.count])),
+            byPlatform: Object.fromEntries((platforms.results ?? []).map((row) => [row.platform, row.count])),
             lastSeen: total?.last_seen ?? null,
           },
           null,
