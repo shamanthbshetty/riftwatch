@@ -1,0 +1,119 @@
+name: Add macOS Apple Silicon asset
+
+# Standalone arm64 build for adding the Apple Silicon updater asset to an
+# already-published release when the regular desktop-release matrix's arm64
+# runner is unavailable.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag (for example v1.2.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  NEXT_PUBLIC_TELEMETRY_URL: https://riftwatch-telemetry.riftwatch.workers.dev/telemetry
+
+jobs:
+  build-arm64:
+    name: Build macOS Apple Silicon
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-backend -> target
+            src-tauri -> target
+
+      - name: Set the release version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          node scripts/set-version.mjs --root . "$VERSION"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Rust backend
+        run: cargo build --release --manifest-path rust-backend/Cargo.toml
+
+      - name: Stage sidecar
+        shell: bash
+        run: |
+          mkdir -p src-tauri/binaries
+          cp rust-backend/target/release/riftwatch-backend src-tauri/binaries/riftwatch-backend-aarch64-apple-darwin
+          chmod +x src-tauri/binaries/riftwatch-backend-aarch64-apple-darwin
+
+      - name: Configure macOS signing (when secrets exist)
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY_SECRET: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE_SECRET: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD_SECRET: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD_SECRET: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APPLE_SIGNING_IDENTITY_SECRET" ]; then
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_ID=$APPLE_ID_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID_SECRET" >> "$GITHUB_ENV"
+          fi
+
+      - name: Resolve release ID
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          id=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json id --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Build and upload installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ steps.release.outputs.id }}
+          tagName: ${{ inputs.tag }}
+          releaseDraft: false
+          retryAttempts: 2
+          args: --config src-tauri/tauri.updater.conf.json
+
+      - name: Normalize assets and rebuild updater feed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          node scripts/rename-release-assets.mjs "$TAG"
+          node scripts/prune-release-assets.mjs "$TAG"
+          node scripts/rebuild-latest-json.mjs "$TAG"
