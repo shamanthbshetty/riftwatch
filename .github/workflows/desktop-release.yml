@@ -67,7 +67,7 @@ jobs:
             sidecar: riftwatch-backend-x86_64-apple-darwin
             prefer_nsis: false
           - name: macOS Apple Silicon
-            platform: macos-15
+            platform: macos-latest
             sidecar: riftwatch-backend-aarch64-apple-darwin
             prefer_nsis: false
           - name: Linux x64
