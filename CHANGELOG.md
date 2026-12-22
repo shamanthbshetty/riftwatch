@@ -10,6 +10,12 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
+## [1.2.2] - 2026-12-22
+
+### Fixed
+
+- **Idle CPU spikes are gone**: spotlight auto-rotation now pauses whenever the window is unfocused, hidden or minimized instead of waking the renderer every 6 seconds.
+
 ## [1.2.1] - 2026-12-20
 
 ### Fixed
@@ -478,7 +484,8 @@ Downloads:
 
 **Commits:** https://github.com/shamanthbshetty/riftwatch/commits/v1.0.0
 
-[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.1...HEAD
+[unreleased]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/shamanthbshetty/riftwatch/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.23...v1.2.0
 [1.1.23]: https://github.com/shamanthbshetty/riftwatch/compare/v1.1.22...v1.1.23

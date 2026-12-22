@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cachedFetch } from "@/lib/cache";
 import { suppressRailClick } from "@/lib/railDrag";
+import { isWindowActive, useWindowActive } from "@/lib/window-active";
 import { Skeleton } from "./Skeleton";
 
 interface SpotlightItem {
@@ -82,12 +83,20 @@ export default function SpotlightCarousel() {
     changeSlide((i, len) => (i + 1) % len);
   }, [shows.length, changeSlide]);
 
-  // Auto-rotate
+  // Auto-rotate only while the window is actually being looked at. An idle or
+  // minimized app must not wake the renderer every few seconds for a crossfade
+  // nobody can see.
+  const windowActive = useWindowActive();
   useEffect(() => {
-    if (shows.length === 0 || hovered) return;
-    const timer = setInterval(() => next(), 6000);
+    if (shows.length === 0 || hovered || !windowActive) return;
+    const timer = setInterval(() => {
+      // Check again at fire time: a focus/minimize event can be missed, but
+      // the element state is authoritative and costs nothing to read.
+      if (!isWindowActive() || !document.hasFocus() || document.visibilityState === "hidden") return;
+      next();
+    }, 6000);
     return () => clearInterval(timer);
-  }, [shows.length, hovered, next]);
+  }, [shows.length, hovered, windowActive, next]);
 
   // Keyboard navigation when hovered
   useEffect(() => {

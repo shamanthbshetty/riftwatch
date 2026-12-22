@@ -7,6 +7,7 @@ import type { MovieResult } from "@/lib/movies";
 import { backdropUrl, posterUrl, mediaImageUrl } from "@/lib/movies";
 import { cachedFetch } from "@/lib/cache";
 import { suppressRailClick } from "@/lib/railDrag";
+import { isWindowActive, useWindowActive } from "@/lib/window-active";
 import { Skeleton } from "./Skeleton";
 
 interface SpotlightMovie extends MovieResult {
@@ -103,11 +104,15 @@ export default function MovieSpotlightCarousel() {
     changeSlide((i, len) => (i + 1) % len);
   }, [movies.length, changeSlide]);
 
+  const windowActive = useWindowActive();
   useEffect(() => {
-    if (movies.length === 0 || hovered) return;
-    const timer = setInterval(() => next(), 6000);
+    if (movies.length === 0 || hovered || !windowActive) return;
+    const timer = setInterval(() => {
+      if (!isWindowActive() || !document.hasFocus() || document.visibilityState === "hidden") return;
+      next();
+    }, 6000);
     return () => clearInterval(timer);
-  }, [movies.length, hovered, next]);
+  }, [movies.length, hovered, windowActive, next]);
 
   useEffect(() => {
     if (!hovered) return;
