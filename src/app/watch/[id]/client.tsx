@@ -504,7 +504,7 @@ function WatchContent() {
   const epTitle = epTitles[ep];
   const currentEp = Number(ep);
   // AniList artwork goes through the sidecar proxy so the webview can load it.
-  const playerPoster = posterUrl(showInfo?.thumbnail);
+  const animePoster = posterUrl(showInfo?.thumbnail);
 
   // Auto-snap the episode tab to the one containing the currently playing
   // episode, so watching ep 350 shows the 300-400 tab instead of 1-100.
@@ -629,7 +629,6 @@ function WatchContent() {
             <VideoPlayer
               key={offlineSrc}
               src={offlineSrc}
-              poster={playerPoster}
               type={sources[selectedSource]?.type}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}
               onNext={hasNextEp ? goNext : undefined}
@@ -651,7 +650,6 @@ function WatchContent() {
             <VideoPlayer
               key={playbackSrc}
               src={playbackSrc}
-              poster={playerPoster}
               type={sources[selectedSource]?.type}
               subtitles={playerSubtitles}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}
@@ -675,6 +673,64 @@ function WatchContent() {
             />
           ))
         )}
+      </div>
+
+      {/* Anime identity card below the player: poster on the left, title and
+          episode/action controls on the right */}
+      <div className="flex flex-col gap-4 rounded-xl border border-border/60 bg-surface/35 p-3 sm:flex-row sm:items-start sm:p-4">
+        {animePoster && (
+          <div className="h-48 w-32 shrink-0 overflow-hidden rounded-lg bg-surface shadow-lg shadow-black/40 sm:h-56 sm:w-40">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={animePoster}
+              alt={showInfo?.englishName || showInfo?.name || ""}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <h1 className="text-xl font-semibold leading-tight sm:text-2xl">
+            {showInfo?.englishName || showInfo?.name || titleParam_url || "Loading…"}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-text-muted">
+              Episode {ep}
+              {epTitle ? ` — ${epTitle}` : ""}
+            </span>
+            <span className="text-xs text-text-secondary bg-surface px-2 py-0.5 rounded">{mode.toUpperCase()}</span>
+            {showInfo && (showInfo.sub > 0 || showInfo.dub > 0) && (
+              <SubDubToggle mode={mode} onChange={onModeChange} subCount={showInfo.sub} dubCount={showInfo.dub} />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <WatchlistStatusButton
+              compact
+              inList={inWatchlist}
+              status={wlStatus}
+              historyStatus={historyStatus}
+              onAdd={addWithStatus}
+              onChange={changeStatus}
+              onRemove={removeFromList}
+            />
+            <button
+              onClick={() => setSkipPref(!autoSkipOn)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                autoSkipOn ? "bg-accent/20 text-accent" : "bg-surface text-text-muted"
+              }`}
+              title="Automatically skip openings and endings when skip times are available"
+            >
+              Auto Skip {autoSkipOn ? "ON" : "OFF"}
+            </button>
+            <button
+              onClick={() => setAutoplayPref(!autoPlay)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                autoPlay ? "bg-accent/20 text-accent" : "bg-surface text-text-muted"
+              }`}
+            >
+              Auto {autoPlay ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Source selector */}
@@ -703,51 +759,6 @@ function WatchContent() {
           </div>
         </div>
       )}
-
-      {/* Controls bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1.5">
-          <h1 className="text-base font-semibold">{showInfo?.englishName || showInfo?.name}</h1>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-text-muted">
-              Episode {ep}
-              {epTitle ? ` — ${epTitle}` : ""}
-            </span>
-            <span className="text-xs text-text-secondary bg-surface px-2 py-0.5 rounded">{mode.toUpperCase()}</span>
-            {showInfo && (showInfo.sub > 0 || showInfo.dub > 0) && (
-              <SubDubToggle mode={mode} onChange={onModeChange} subCount={showInfo.sub} dubCount={showInfo.dub} />
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <WatchlistStatusButton
-            compact
-            inList={inWatchlist}
-            status={wlStatus}
-            historyStatus={historyStatus}
-            onAdd={addWithStatus}
-            onChange={changeStatus}
-            onRemove={removeFromList}
-          />
-          <button
-            onClick={() => setSkipPref(!autoSkipOn)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              autoSkipOn ? "bg-accent/20 text-accent" : "bg-surface text-text-muted"
-            }`}
-            title="Automatically skip openings and endings when skip times are available"
-          >
-            Auto Skip {autoSkipOn ? "ON" : "OFF"}
-          </button>
-          <button
-            onClick={() => setAutoplayPref(!autoPlay)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              autoPlay ? "bg-accent/20 text-accent" : "bg-surface text-text-muted"
-            }`}
-          >
-            Auto {autoPlay ? "ON" : "OFF"}
-          </button>
-        </div>
-      </div>
 
       {/* Download link */}
       {sources[selectedSource]?.downloads?.downloadUrl && (

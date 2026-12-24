@@ -14,8 +14,6 @@ export interface SubtitleTrack {
 export interface VideoPlayerProps {
   src: string;
   type?: string;
-  /** Cover artwork shown until the first video frame is painted. */
-  poster?: string;
   subtitles?: { label: string; url: string; srclang?: string }[];
   onEnded?: () => void;
   onError?: () => void;

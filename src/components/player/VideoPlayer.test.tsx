@@ -297,16 +297,4 @@ describe("up-next countdown", () => {
 
     expect(onNearEnd).toHaveBeenCalledTimes(1);
   });
-
-  it("shows the anime poster until playback starts", () => {
-    const POSTER = "http://127.0.0.1:3001/api/proxy?url=cover.jpg";
-    const { container } = render(<VideoPlayer src={MP4} poster={POSTER} />);
-    const video = container.querySelectorAll("video")[1];
-
-    expect(video).toHaveAttribute("poster", POSTER);
-    expect(container.querySelectorAll(`img[src="${POSTER}"]`).length).toBe(2);
-
-    fireEvent.playing(video);
-    expect(container.querySelectorAll(`img[src="${POSTER}"]`).length).toBe(0);
-  });
 });

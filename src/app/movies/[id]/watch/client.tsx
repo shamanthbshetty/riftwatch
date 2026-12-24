@@ -448,7 +448,6 @@ export default function MovieWatchPage() {
         <VideoPlayer
           key={playerKey}
           src={offlineSrc || backendMediaUrl(currentSource!.streamUrl!)}
-          poster={poster ? (posterUrl(poster) ?? "") : ""}
           subtitles={offlineSrc ? [] : playerSubtitles}
           onError={offlineSrc ? undefined : handlePlayerError}
           onEnded={type === "tv" && hasNext && autoPlay ? handleNextEpisode : undefined}
