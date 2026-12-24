@@ -30,7 +30,7 @@ import { sameShow } from "@/lib/show-id";
 import { showRefMatches } from "@/lib/show-match";
 import { useWatchlistItems, useAllHistory, useWatchedUpTo, useAutoplayPref, useSkipPref } from "@/lib/useWatchlists";
 import { useToast } from "@/lib/toast";
-import { backendMediaUrl, backendUrl } from "@/lib/api-base";
+import { backendMediaUrl, backendUrl, posterUrl } from "@/lib/api-base";
 import {
   downloadToLibrary,
   getDownloadsSnapshot,
@@ -503,6 +503,8 @@ function WatchContent() {
 
   const epTitle = epTitles[ep];
   const currentEp = Number(ep);
+  // AniList artwork goes through the sidecar proxy so the webview can load it.
+  const playerPoster = posterUrl(showInfo?.thumbnail);
 
   // Auto-snap the episode tab to the one containing the currently playing
   // episode, so watching ep 350 shows the 300-400 tab instead of 1-100.
@@ -627,6 +629,7 @@ function WatchContent() {
             <VideoPlayer
               key={offlineSrc}
               src={offlineSrc}
+              poster={playerPoster}
               type={sources[selectedSource]?.type}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}
               onNext={hasNextEp ? goNext : undefined}
@@ -648,6 +651,7 @@ function WatchContent() {
             <VideoPlayer
               key={playbackSrc}
               src={playbackSrc}
+              poster={playerPoster}
               type={sources[selectedSource]?.type}
               subtitles={playerSubtitles}
               onEnded={autoPlay && hasNextEp ? goNext : undefined}

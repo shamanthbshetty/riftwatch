@@ -21,6 +21,7 @@ import { useVideoEvents } from "./player/useVideoEvents";
 
 export default function VideoPlayer({
   src,
+  poster,
   subtitles,
   onEnded,
   onError,
@@ -76,6 +77,9 @@ export default function VideoPlayer({
   useEffect(() => {
     onNearEndRef.current = onNearEnd;
   }, [onNearEnd]);
+  // The player is keyed by playbackSrc, so this starts fresh for each episode:
+  // cover art stays up until the first frame actually plays, then disappears.
+  const [posterVisible, setPosterVisible] = useState(Boolean(poster));
   const [upNextDismissed, setUpNextDismissed] = useState(false);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   // The countdown lives in a ref so a pause can freeze it and a resume can
@@ -539,15 +543,31 @@ export default function VideoPlayer({
       <video
         ref={videoRef}
         className="h-full w-full object-contain"
+        poster={poster || undefined}
         playsInline
         // Subtitle <track> files come from the sidecar on a different origin
         // than the webview. Without an explicit CORS mode Chromium refuses to
         // load them ("Unsafe attempt to load URL ...").
         crossOrigin="anonymous"
         preload="auto"
+        onPlaying={() => setPosterVisible(false)}
         onClick={handleSurfaceClick}
         onDoubleClick={() => void toggleFullscreen()}
       />
+
+      {/* anime/movie cover art until the stream's first frame plays */}
+      {poster && posterVisible && !showError && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden bg-black" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={poster}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={poster} alt="" className="absolute inset-0 m-auto h-full w-auto max-w-full object-contain" />
+        </div>
+      )}
 
       {/* buffering spinner */}
       {buffering && !showError && (
