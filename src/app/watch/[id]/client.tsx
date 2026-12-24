@@ -679,7 +679,7 @@ function WatchContent() {
           episode/action controls on the right */}
       <div className="flex flex-col gap-4 rounded-xl border border-border/60 bg-surface/35 p-3 sm:flex-row sm:items-start sm:p-4">
         {animePoster && (
-          <div className="h-48 w-32 shrink-0 overflow-hidden rounded-lg bg-surface shadow-lg shadow-black/40 sm:h-56 sm:w-40">
+          <div className="h-48 w-32 shrink-0 overflow-hidden rounded-lg bg-surface shadow-lg shadow-black/40 sm:h-60 sm:w-40">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={animePoster}
