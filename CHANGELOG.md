@@ -10,7 +10,7 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
-## [1.3.0] - 2026-12-30
+## [1.2.3] - 2026-12-30
 
 ### New
 
