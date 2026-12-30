@@ -10,6 +10,21 @@ shows them. The notes for the next release are written in
 `.github/release-body.md` before the tag is pushed, so the release page, the
 updater feed (`latest.json`) and this file never drift apart.
 
+## [1.3.0] - 2026-12-30
+
+### New
+
+- **Custom Windows titlebar**: 40 px in-app bar with Back, Minimize, Maximize/Restore and Close, a right-click window menu, a section label, and focus dimming; macOS and Linux keep native decorations.
+- **1080p movies and TV**: movie and episode streams now use the 1080p embed servers instead of the broken/low-res direct stream. The custom video player remains for anime and offline Library playback.
+- **Better subtitle handling**: auto-generated captions rank below human-authored tracks, and CP1252 subtitle files are transcoded correctly.
+
+### Fixed
+
+- **Continue Watching resumes from the saved position** instead of restarting at 0:00.
+- **Auto-next and Continue Watching load faster**: stream cache TTL raised from 10 minutes to 1 hour.
+- **Auto-skip re-arms after rewinding** past an intro/outro interval.
+- **Window state restores reliably**: maximized and saved geometry restore correctly, off-screen positions fall back to centered, and app-wide scrollbars are hidden without breaking scrolling.
+
 ## [1.2.2] - 2026-12-22
 
 ### Fixed

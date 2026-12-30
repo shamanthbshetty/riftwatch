@@ -182,6 +182,41 @@ describe("VideoPlayer", () => {
     expect(video.currentTime).toBe(0.05);
   });
 
+  it("auto-skips the intro again after the user rewinds past it", () => {
+    const { container } = render(<VideoPlayer src={MP4} autoSkip skipIntro={{ start: 10, end: 30 }} />);
+    const video = container.querySelectorAll("video")[1];
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 12, writable: true, configurable: true });
+
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(30);
+
+    // Rewind before the intro and play through it a second time.
+    video.currentTime = 5;
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(5);
+
+    video.currentTime = 12;
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(30);
+  });
+
+  it("re-arms auto-skip when the user seeks back into an outro with the rewind button", () => {
+    const { container } = render(<VideoPlayer src={MP4} autoSkip skipOutro={{ start: 100, end: 120 }} />);
+    const video = container.querySelectorAll("video")[1];
+    Object.defineProperty(video, "duration", { value: 600, configurable: true });
+    Object.defineProperty(video, "currentTime", { value: 105, writable: true, configurable: true });
+
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(120);
+
+    // Back 10 seconds lands inside the outro; the next timeupdate must skip it.
+    fireEvent.click(screen.getByLabelText("Back 10 seconds"));
+    expect(video.currentTime).toBe(110);
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(120);
+  });
+
   it("clears the buffering wheel once the playhead is moving again", () => {
     const { container } = render(<VideoPlayer src={MP4} />);
     // The first <video> is the offscreen scrub-thumbnail decoder.

@@ -89,7 +89,11 @@ fn set_tmdb_id(value: &mut Value, tmdb_id: u32) {
 }
 
 /// IMDb identity for a numeric TMDB ID, using the local alias cache first.
-async fn imdb_for_tmdb(state: &AppState, kind: MediaKind, tmdb_id: u32) -> Option<String> {
+pub(crate) async fn imdb_for_tmdb(
+    state: &AppState,
+    kind: MediaKind,
+    tmdb_id: u32,
+) -> Option<String> {
     if let Some(imdb) = media_alias::imdb_for_tmdb(kind, tmdb_id) {
         return Some(imdb);
     }

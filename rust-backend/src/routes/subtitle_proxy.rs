@@ -26,6 +26,9 @@ pub struct Q {
     pub url: Option<String>,
     pub referer: Option<String>,
     pub origin: Option<String>,
+    /// Upstream text encoding for the subtitle file (`UTF-8`, `CP1252`, ...).
+    /// Tracks without it are assumed to be UTF-8.
+    pub encoding: Option<String>,
 }
 
 static RE_ASS_TIME: LazyLock<Regex> =
@@ -216,7 +219,22 @@ pub async fn handler(State(state): State<AppState>, Query(q): Query<Q>) -> Respo
                 .into_response()
         }
     };
-    let body = String::from_utf8_lossy(&body).into_owned();
+    let encoding = q
+        .encoding
+        .as_deref()
+        .map(|e| e.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let body = if encoding.contains("cp1252") || encoding.contains("windows-1252") {
+        encoding_rs::WINDOWS_1252.decode(&body).0.into_owned()
+    } else if encoding.contains("utf-8") || encoding.is_empty() {
+        String::from_utf8_lossy(&body).into_owned()
+    } else {
+        // Unknown label: UTF-8 when the bytes validate, Windows-1252 otherwise.
+        match String::from_utf8(body.to_vec()) {
+            Ok(s) => s,
+            Err(_) => encoding_rs::WINDOWS_1252.decode(&body).0.into_owned(),
+        }
+    };
 
     let is_ass = url.contains(".ass") || body.contains("[Script Info]");
     let is_srt = url.contains(".srt") || (!is_ass && RE_SRT_SNIFF.is_match(&body));

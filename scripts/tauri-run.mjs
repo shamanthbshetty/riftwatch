@@ -41,6 +41,9 @@ if (mode === "dev") {
   // The production window loads the custom `riftwatch://` protocol. In dev,
   // point it at the Next dev server instead so hot reload works.
   args.push("--config", "src-tauri/tauri.dev.conf.json");
+  // `--config` replaces `app.windows` as a whole, so the Windows custom
+  // titlebar needs to be re-applied on top of the dev window config.
+  if (isWindows) args.push("--config", "src-tauri/tauri.dev.windows.conf.json");
 }
 
 if (mode === "build") {

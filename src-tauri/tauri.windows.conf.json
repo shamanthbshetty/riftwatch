@@ -6,7 +6,22 @@
         "enable": true,
         "scope": ["$APPCONFIG/downloads/**"]
       }
-    }
+    },
+    "windows": [
+      {
+        "title": "RiftWatch",
+        "url": "riftwatch://localhost/",
+        "width": 1180,
+        "height": 700,
+        "minWidth": 800,
+        "minHeight": 600,
+        "visible": false,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": false,
+        "shadow": true
+      }
+    ]
   },
   "bundle": {
     "createUpdaterArtifacts": true,

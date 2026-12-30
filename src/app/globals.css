@@ -56,21 +56,38 @@
   --radius-chip: 999px;
 }
 
-/* Reserve the scrollbar track at all times. Without this, pages that fit
-   without scrolling make the viewport 10px wider, and anything centred with
-   `left: 50%` (the floating nav) jumps sideways when you switch tabs. */
-html {
-  scrollbar-gutter: stable;
-}
-
-/* Layout metrics — derived from the floating nav so pages stop drifting. */
+/* Layout metrics — derived from the floating nav so pages stop drifting.
+   Windows uses a fixed 40px custom titlebar, so its height offsets the
+   body content and the floating nav when active. */
 :root {
+  --titlebar-h: 0px;
   --nav-h: 76px;
   --page-top: calc(var(--nav-h) + 20px);
   /* One shared rhythm: the space between posters is also the page gutter. */
   --card-gap: 20px;
   --gutter: var(--card-gap);
   --section-gap: 56px;
+}
+
+html[data-custom-titlebar="true"] {
+  --titlebar-h: 40px;
+}
+
+html[data-custom-titlebar="true"] body {
+  padding-top: var(--titlebar-h);
+}
+
+.rw-titlebar {
+  height: var(--titlebar-h);
+}
+
+.rw-titlebar[data-focused="false"] svg,
+.rw-titlebar[data-focused="false"] span {
+  opacity: 0.55;
+}
+
+.nav-top {
+  top: calc(var(--titlebar-h) + 1rem);
 }
 
 @utility page-top {
@@ -92,16 +109,19 @@ h1, h2, h3, h4, h5, h6 {
   font-family: 'Clash Display', 'Satoshi', system-ui, sans-serif;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+/* Hide every scrollbar in the app — document, carousels, panels, lists and
+   modals included. Wheel, touch and keyboard scrolling still work normally. */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-
-/* WebKit/Safari fallback for scrollbar-width (which they ignore pre-17). */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

@@ -268,12 +268,30 @@ export default function VideoPlayer({
     togglePlay();
   }, [menuOpen, togglePlay]);
 
+  /* ------- skip intro / outro latches ------- */
+  // Latched while an auto-skip jump has already happened for this episode, so
+  // a single interval is never skipped twice in a row. A backward seek clears
+  // them — otherwise rewinding past an intro/outro would leave auto-skip dead
+  // for the rest of the episode.
+  const introSkipped = useRef(false);
+  const outroSkipped = useRef(false);
+  useEffect(() => {
+    introSkipped.current = false;
+    outroSkipped.current = false;
+  }, [src]);
+
   const seekTo = useCallback((t: number) => {
     const v = videoRef.current;
     if (!v || !Number.isFinite(t)) return;
     const d = durationRef.current || v.duration || 0;
     const upper = d > 0 ? Math.max(0, d - 0.05) : Number.MAX_SAFE_INTEGER;
     const target = Math.min(Math.max(0, t), upper);
+    // Any user-driven rewind re-arms auto-skip, including a jump straight back
+    // into the middle of an intro/outro interval (not just before its start).
+    if (target < v.currentTime - 0.5) {
+      introSkipped.current = false;
+      outroSkipped.current = false;
+    }
     // HLS can report `seeked` at exactly zero while the first fragment is
     // still detached from the playhead. Land just inside the first segment
     // and nudge the loader so an early rewind keeps playing instead of
@@ -411,17 +429,14 @@ export default function VideoPlayer({
   }, [clearPreview]);
 
   /* ------- skip intro / outro pills ------- */
-  const introSkipped = useRef(false);
-  const outroSkipped = useRef(false);
-  useEffect(() => {
-    introSkipped.current = false;
-    outroSkipped.current = false;
-  }, [src]);
-
   const applyAutoSkip = useCallback(() => {
     const v = videoRef.current;
     if (!v || !autoSkipRef.current) return;
     const t = v.currentTime;
+    // Also re-arm on any seek that lands before an interval's start, even when
+    // it did not go through `seekTo` (e.g. a native player or resume restore).
+    if (skipIntroRef.current && t < skipIntroRef.current.start) introSkipped.current = false;
+    if (skipOutroRef.current && t < skipOutroRef.current.start) outroSkipped.current = false;
     if (
       !introSkipped.current &&
       skipIntroRef.current &&

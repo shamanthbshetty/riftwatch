@@ -47,7 +47,7 @@ static FAIL_CACHE: LazyLock<Mutex<HashMap<String, Instant>>> =
 // re-running every provider (plus the health probe) costs several seconds on
 // each episode switch. Entries expire on their own so a provider that recovers
 // after an outage is picked up again.
-const STREAM_TTL: Duration = Duration::from_secs(600);
+const STREAM_TTL: Duration = Duration::from_secs(3600);
 const STREAM_MAX: usize = 200;
 
 type StreamCache = LazyLock<Mutex<HashMap<String, (Instant, Vec<Value>)>>>;

@@ -126,7 +126,7 @@ export default function PlayerSettings({
         })}
       </div>
 
-      <div ref={menuScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:scrollbar-thin">
+      <div ref={menuScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <section
           role="tabpanel"
           id="player-settings-panel-quality"

@@ -3,6 +3,7 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import Notifiers from "@/components/Notifiers";
 import TauriBootstrap from "@/components/TauriBootstrap";
+import TitleBar from "@/components/TitleBar";
 import { ToastProvider } from "@/lib/toast";
 import ScrollToTop from "@/components/ScrollToTop";
 import UpdatePopup from "@/components/UpdatePopup";
@@ -79,6 +80,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ToastProvider>
           <TauriBootstrap />
+          <TitleBar />
           <Notifiers />
           <Nav />
           <main className="flex-1 page-enter">{children}</main>

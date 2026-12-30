@@ -82,7 +82,7 @@ export default function Nav() {
   return (
     <>
       {/* Pill Nav */}
-      <nav className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl">
+      <nav className="nav-top fixed left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl">
         <div className="bg-surface/35 backdrop-blur-2xl ring-1 ring-inset ring-white/10 border border-border/50 rounded-full px-1.5 sm:px-2 py-1.5 flex items-center gap-1 shadow-lg shadow-black/20">
           {/* Logo */}
           <Link

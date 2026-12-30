@@ -664,7 +664,7 @@ function WatchContent() {
               }
               onError={handleSourceError}
               onFirstPlay={markPlayed}
-              storageKey={`anime|${showInfo?._id || id}|${mode}|${ep}`}
+              storageKey={`anime|${id}|${mode}|${ep}`}
               nextLabel={hasNextEp ? nextEpLabel : undefined}
               skipIntro={sources[selectedSource]?.intro ?? skip?.intro ?? null}
               skipOutro={sources[selectedSource]?.outro ?? skip?.outro ?? null}

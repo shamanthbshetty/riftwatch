@@ -25,6 +25,8 @@ mod providers;
 mod routes;
 mod safe_url;
 mod scrapers;
+#[allow(dead_code)]
+mod subtitle_sources;
 mod subtitles;
 mod title_score;
 mod tmdb;

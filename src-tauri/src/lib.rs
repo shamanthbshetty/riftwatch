@@ -404,6 +404,8 @@ struct SavedWindow {
     y: f64,
     width: f64,
     height: f64,
+    #[serde(default)]
+    maximized: bool,
 }
 
 fn window_state_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -414,40 +416,53 @@ fn window_state_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
         .join("window-state.json"))
 }
 
-fn restore_window_state(app: &AppHandle) {
-    let Ok(bytes) = std::fs::read(window_state_path(app).unwrap_or_default()) else {
-        return;
-    };
-    let Ok(saved) = serde_json::from_slice::<SavedWindow>(&bytes) else {
-        return;
-    };
+fn load_saved_window(app: &AppHandle) -> Option<SavedWindow> {
+    let bytes = std::fs::read(window_state_path(app).ok()?).ok()?;
+    serde_json::from_slice::<SavedWindow>(&bytes).ok()
+}
+
+/// Shows the main window and applies the saved placement (or maximized state).
+///
+/// A hidden Tauri window starts at off-screen/minimized coordinates on
+/// Windows, so it has to be centred and shown *before* maximizing or moving it
+/// — calling `maximize()` on the hidden window leaves it invisible.
+fn show_with_saved_window_state(app: &AppHandle, saved: Option<SavedWindow>) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    // A minimized window is reported at (-32000, -32000) with a zero inner
-    // size, and a window that was on a monitor which is no longer attached
-    // sits outside every screen. Restoring either one would open the app
-    // where nobody can see it, so fall back to a centered window instead.
-    if !is_usable_window_state(&saved) || !is_on_a_screen(&window, &saved) {
-        let _ = window.center();
-        let _ = window.set_size(Size::Logical(LogicalSize {
-            width: 1180.0,
-            height: 700.0,
-        }));
-        return;
+    let _ = window.center();
+    let _ = window.show();
+    match saved {
+        Some(saved) if saved.maximized => {
+            let _ = window.maximize();
+        }
+        // A minimized window is reported at (-32000, -32000) with a zero inner
+        // size, and a window that was on a monitor which is no longer attached
+        // sits outside every screen. Restoring either one would open the app
+        // where nobody can see it, so fall back to a centered window instead.
+        Some(saved) if is_usable_window_state(&saved) && is_on_a_screen(&window, &saved) => {
+            // We saved outer pixels; set_position uses physical coordinates so
+            // DPI scaling cannot drift the placement on restore.
+            let _ = window.set_position(Position::Physical(PhysicalPosition {
+                x: saved.x as i32,
+                y: saved.y as i32,
+            }));
+            // `saved.width/height` are the logical *inner* size; set_size uses
+            // inner dimensions too, so the window frame is added exactly once.
+            let _ = window.set_size(Size::Logical(LogicalSize {
+                width: saved.width,
+                height: saved.height,
+            }));
+        }
+        _ => {
+            let _ = window.set_size(Size::Logical(LogicalSize {
+                width: 1180.0,
+                height: 700.0,
+            }));
+            let _ = window.center();
+        }
     }
-    // We saved outer pixels; convert back to logical coordinates so DPI
-    // scaling cannot inflate the window on restore.
-    let _ = window.set_position(Position::Physical(PhysicalPosition {
-        x: saved.x as i32,
-        y: saved.y as i32,
-    }));
-    // `saved.width/height` are the logical *inner* size; set_size uses
-    // inner dimensions too, so the window frame is added exactly once.
-    let _ = window.set_size(Size::Logical(LogicalSize {
-        width: saved.width,
-        height: saved.height,
-    }));
+    let _ = window.set_focus();
 }
 
 /// True when the saved rectangle describes a window a person could use.
@@ -499,6 +514,7 @@ fn save_window_state(app: &AppHandle) {
         y: position.y as f64,
         width: size.width as f64 / scale,
         height: size.height as f64 / scale,
+        maximized: window.is_maximized().unwrap_or(false),
     };
     if let Ok(bytes) = serde_json::to_vec(&saved)
         && let Ok(path) = window_state_path(app) {
@@ -710,6 +726,9 @@ fn open_external(url: String) -> Result<(), String> {
 fn reset_window(app: AppHandle) -> Result<(), String> {
     let _ = std::fs::remove_file(window_state_path(&app)?);
     if let Some(window) = app.get_webview_window("main") {
+        // A maximized window ignores set_size/center; leave maximized state
+        // first so "Reset window" actually restores the default windowed size.
+        let _ = window.unmaximize();
         let _ = window.set_size(Size::Logical(LogicalSize {
             width: 1180.0,
             height: 700.0,
@@ -884,20 +903,11 @@ pub fn run() {
                 )?;
             }
 
-            // Restore the last window placement if we have one; otherwise
-            // center it so it can never open behind the taskbar / off-screen.
-            let has_saved_window = window_state_path(app.handle())
-                .map(|p| p.exists())
-                .unwrap_or(false);
-            if has_saved_window {
-                restore_window_state(app.handle());
-            } else if let Some(window) = app.get_webview_window("main") {
-                let _ = window.center();
-            }
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            // Restore the last window placement (including maximized state)
+            // if we have one; otherwise center it so it can never open
+            // behind the taskbar / off-screen.
+            let saved = load_saved_window(app.handle());
+            show_with_saved_window_state(app.handle(), saved);
 
             // System media keys. The frontend turns these events into the same
             // actions as the player's keyboard shortcuts.
